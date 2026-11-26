@@ -1,0 +1,26 @@
+# Analysis scripts
+
+These produced the numbers in [docs/findings.md](../docs/findings.md). They were written as one-off scripts and are kept as a record; expect to adapt them.
+
+They read the stored results of `maia3-deep-value` by relative path, so run them from that checkout with its environment:
+
+```
+cd ../maia3-deep-value
+python ../maia3-fine-tune/analysis/outcome_bias_by_stage.py
+MODEL=maia3-5m PYTHONPATH=. python ../maia3-fine-tune/analysis/lean_by_year.py \
+    ../maia3-fine-tune/data/samples/games_2024-06.jsonl evals/data/games.jsonl
+```
+
+| Script | Needs the model | What it measures | Section of the findings |
+| --- | --- | --- | --- |
+| `lean_by_year.py` | yes (`MODEL` sets the checkpoint) | Mover drop per played move along 200 games of each file given | 1 |
+| `lean_by_stage.py` | no | Mover drop, sd and correlation of changes by ply, clock and pieces, on the 60 whole games | 2 |
+| `outcome_bias_by_stage.py` | no | Bias of zero-hop, one-hop and deep value against game results by stage; game-ending rate per ply | 3, 4 |
+| `outcome_bias_and_recalibration.py` | no | The same bias overall, and the cross-validated gain from recalibrating zero-hop | 5 |
+| `piece_count_offset.py` | no | A fitted offset by pieces on the board, and what it does to the zig-zag | 6 |
+| `policy_by_year.py` | yes (`MODEL`) | Top-1 accuracy and loss of the policy along 200 games of each file given | 9 |
+| `bench_speed.py` | yes | Forward and training-step speed of 5M and 79M on `mps` | 7 |
+
+The game samples were fetched with `maia3-deep-value/evals/fetch_games.py --month 2024-06 --per-bin 25` (and `2022-06`).
+
+In `lean_by_year.py`, ignore the "mover bias vs outcome" column: with every board state of a game included it is half the mover drop by construction, not a test against results.

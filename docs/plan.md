@@ -1,0 +1,132 @@
+# Plan
+
+Read [findings.md](findings.md) first. The short version: the value head over-rates the player to move by about 4 points from ply 60 on, in every year and every model size, and that is a real error against game results. The question is how much of the zig-zag a fine-tuned model removes at one model evaluation, compared with the deep value's tree.
+
+## Goal
+
+**Stability of the value from move to move, at about the same accuracy.** Accuracy gains are welcome and not required; accuracy losses are the constraint.
+
+The result must be **one model**: a single checkpoint whose policy head and value head are both used. No separate value network.
+
+## Decisions already made
+
+- **Start with the 5M model.** The lean is as strong there and it runs about 9 times faster than the 79M.
+- **Start with the value head only.** The network body and the policy head stay frozen. The result is still one checkpoint (the released weights with two layers replaced), its policy is identical to the released model's, and the deep value's tree is the same for every arm.
+- **Measure the policy in every arm,** including the ones that cannot change it, so the table is complete and a full fine-tune later has its baseline.
+- **Everything lives in this repo.** The virtual environment is `.venv/`, encoded data and cached features go in `data/cache/`, checkpoints in `checkpoints/`. All three are in `.gitignore`. (iCloud no longer evicts files under the `github` folder.)
+- **Recency is not expected to help.** Neither the lean nor the policy's accuracy differs between 2022, 2024 and 2026 games (findings, sections 1 and 9). The fine-tune set is recent games because they are after the training period, and the comparison still measures the policy in case a larger sample shows drift.
+
+## Open question for the user
+
+- **Should the fine-tune set include late board states** (after a player is under 30 seconds)? The paper's training drops them; the `maia3-deep-value` eval keeps them. The default below includes them and marks them, so both can be tried.
+
+## The arms
+
+All on the same checkpoint (5M first), scored on the October 2026 games of `maia3-deep-value`.
+
+| Arm | Estimate | Model evaluations | Policy |
+| --- | --- | --- | --- |
+| 1 | Value head as released | 1 | released |
+| 1b | Arm 1 with the fitted piece-count offset | 1 | released |
+| 2 | Deep value, released model | about 390 | released |
+| 3a | Value head fine-tuned on game results | 1 | released |
+| 3b | Value head fine-tuned towards the deep value | 1 | released |
+| 3c | Released value head plus a correction that reads all 64 squares (step 6b) | 1 | released |
+| 4 | Deep value with the fine-tuned head of arm 3a at the leaves | about 390 | released |
+| 5 | Whole model fine-tuned on both losses (step 7, only if earned) | 1 | fine-tuned |
+
+Arm 3b is the one most likely to meet the goal: it trains the head on the tree's stable output, and its targets are far less noisy than game results, so it should need far fewer board states.
+
+Prediction to test: arm 3a lands near arm 1b on stability and within 0.3 (MSE ×1000) of arm 1 on accuracy, and arm 4 is indistinguishable from arm 2.
+
+## The three measures
+
+- **Stability (the goal):** along whole games, the standard deviation of the change in value per move, the correlation of successive changes, the share of changes of 5 points or more, and the mean mover drop, each split at ply 60. It needs no game results and is precise on 200 games.
+- **Value accuracy (the constraint):** MSE of value and cross-entropy against the game result, with intervals from resampling whole games. One-evaluation arms cost one evaluation per board state, so score them on tens of thousands of games; differences of 0.3 (MSE ×1000) are invisible on 2,000.
+- **Policy accuracy:** how often the likeliest move is the move played (top-1), and the policy loss (mean negative log probability of the move played), on the same board states, split by rating and by year. `analysis/policy_by_year.py` is the starting point.
+
+A proposed bar for success, to confirm with the user: correlation of successive changes within 0.15 of zero, value MSE no worse than the released head's (interval of the difference includes zero or is below it), and policy top-1 no lower.
+
+## Steps
+
+### 0. Set up
+
+- `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`. To work against the local deep-value code, install it editable from the sibling checkout instead: `.venv/bin/pip install -e "../maia3-deep-value[maia,evals]"`.
+- The Hugging Face cache already holds all three checkpoints.
+
+### 1. Baselines on the 5M model
+
+Every deep-value number in `maia3-deep-value` is for the 79M model. Rerun for 5M, from that checkout:
+
+- the main accuracy run (`evals/run_eval.py main-5m --model maia3-5m --device mps --games 2000 --eps 0.002`), about 45 minutes at 1,450 evaluations a second;
+- the whole-game run (`evals/run_games.py games-5m --model maia3-5m --device mps --games 60 --eps 0.002`);
+- arm 1b: refit `analysis/piece_count_offset.py` on the 5M results;
+- the policy baseline on a large sample (20,000 games or more per month, from a month in the training period and from October 2026), to settle whether there is any drift worth chasing.
+
+The first argument of the two eval scripts names the results folder under `evals/results/`; use new names so the stored 79M runs are not overwritten.
+
+### 2. Data builder
+
+Stream Lichess months with the code of `maia3-deep-value/evals/fetch_games.py` (rated blitz, human players, ended on the board or on time).
+
+- **Train:** September 2026 or earlier. **Test:** the existing October 2026 sample. Never the same game on both sides; split by game.
+- A few board states per game (start with 4), since all board states of a game share one result.
+- Oversample ply 60 on, where the error is; 18% of randomly drawn board states are there.
+- Store per board state: the encoded input or the cached features, both ratings, the result for the mover, the move played, ply, pieces on the board, and whether it is late.
+- Size to start: 200,000 games, 800,000 board states. At 1,450 a second that is about 10 minutes of forward passes for 5M.
+
+### 3. Head-only training, arm 3a
+
+The value head is `fc_value(relu(fc_value_hid(last_ln(x.mean(dim=1)))))` in `maia3/models.py`. For 5M both linear layers are 256 wide, 66,563 parameters in all. The whole layout is in [architecture.md](architecture.md). Keep `last_ln` frozen: the think-time head shares it.
+
+- Cache the output of `last_ln` (256 numbers per board state) with a forward hook, once, into `data/cache/`.
+- Train `fc_value_hid` and `fc_value` from their released weights on the cached features: cross-entropy on (loss, draw, win) for the mover. Each pass over the data takes seconds.
+- Start at learning rate 1e-4 with AdamW and early stopping on held-out games; also try training only `fc_value`.
+- Save the result as one full checkpoint in `checkpoints/`: the released state dict with the two head layers replaced.
+
+### 4. Checks before believing any number
+
+- **Encoding:** the builder's inputs must give the same value and policy as `deep_value.Maia.evaluate` on the same board states, to rounding.
+- **Label order:** the value logits are (loss, draw, win) for the mover. Confirm by computing the released 79M model's cross-entropy on the `maia3-deep-value` main-run board states with the new pipeline: it must reproduce 0.7360.
+- **Cached features:** the head applied to cached features must equal the model's own value output.
+- **Policy untouched:** for head-only arms, the saved checkpoint's policy output must equal the released model's exactly.
+- **No leak:** no game id on both sides of the split.
+
+### 5. Evaluate arms 3a and 4
+
+- Arm 3a: all three measures.
+- Arm 4: pass the saved checkpoint to `DeepValue`. The `Maia` wrapper in `deep_value/engine.py` loads checkpoints by name, so this needs a small subclass or a `load_state_dict` on `Maia.model` after construction.
+
+### 6. Arm 3b, distillation
+
+- Label board states with the deep value. At `eps` 0.05 (16 evaluations) the deep value is already within 1.4 points of the full tree on average; 100,000 board states cost 1.6 million evaluations, about 20 minutes for 5M.
+- Train the head on these targets (cross-entropy against the tree's win, draw, loss), alone and mixed with game results.
+- Evaluate as arm 3a. If it works, the fine-tuned head can label the next round.
+
+### 6b. Arm 3c, a value head that reads all 64 squares
+
+The released value head sees only the mean of the 64 square vectors ([architecture.md](architecture.md)). With the body frozen, this arm tests whether the squares hold information the mean loses.
+
+- Keep the released value head. Add a second path: linear per square (`d` to 32), flatten to 2,048, linear to 128, ReLU, linear to 3, added to the released head's logits. About 280,000 new weights for 5M.
+- Initialise the last new layer to zero, so training starts from exactly the released model.
+- No feature cache: run the frozen body forward each step (about 2,400 positions a second for 5M, 6 minutes per pass over 800,000 board states).
+- Train it both ways, on game results and towards the deep value, and compare with arms 3a and 3b. Watch held-out loss closely: the head is four times larger and game results are noisy.
+- The checkpoint has an extra layer, so it needs a small subclass of the model to load. It is still one model and one forward pass, and the policy is unchanged.
+
+### 7. Whole-model fine-tune, arm 5, only if earned
+
+Do this if head-only training cannot reach the stability bar, or if step 1 shows the policy has drifted on recent games.
+
+- Train all weights of the 5M model on both losses, with the paper's weighting (value 0.1 against policy 1) as the starting point, at a low learning rate (1e-5). It runs at 445 positions a second on the Mac.
+- The policy now changes, so the policy measure is a pass or fail, and the deep value has to be rerun on the new model for a fair arm 4.
+
+### 8. Repeat on 79M
+
+Repeat the winning arm on the 79M model. Head-only fits the Mac (about 65 minutes per million board states of forward passes). A whole-model fine-tune runs at 62 positions a second there, so 5 million positions is about 22 hours; use a Colab GPU for that.
+
+## Risks
+
+- **The cause of the lean is unknown** ([findings.md](findings.md), section 4). If arm 3a still leans after training on results that include late-game board states, look at the training signal before scaling up.
+- **A bias fix alone leaves most of the zig-zag** (findings, section 6). Training on game results may do no better than the offset of arm 1b; arm 3b exists for that reason.
+- **A frozen body may not carry what the head needs.** If head-only fails and the offset of arm 1b works, the information is in piece count and the body's pooled features lose it; the whole-model fine-tune is then the test.
+- **Unknown training details.** The released checkpoints may not have used exactly the filters the paper describes.
