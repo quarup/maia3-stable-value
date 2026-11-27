@@ -4,16 +4,21 @@ Experiment: does fine-tuning the Maia-3 value head remove the move-to-move zig-z
 
 ## State
 
-Nothing is trained and there is no training code yet. The repo was seeded on 26 November 2026 from an investigation done in the `maia3-deep-value` checkout.
+Steps 0 to 5 of the plan were done on 26 November 2026 (5M model, value head only). The comparison of arms 1, 1b, 2, 3a and 4 is in `results/step5-3a.md`, written by `scripts/compare.py`. The next step is the user's call: arm 3b (distillation from the deep value, step 6) or arm 3c (step 6b).
 
-- [docs/findings.md](docs/findings.md): what was measured, with numbers. Read it first.
-- [docs/plan.md](docs/plan.md): the goal, the arms, the steps in order, the checks, and one question still open for the user.
+- [docs/findings.md](docs/findings.md): what was measured before training, with numbers. Read it first.
+- [docs/plan.md](docs/plan.md): the goal, the arms, the steps in order and the checks.
 - [docs/architecture.md](docs/architecture.md): the model's shared body and heads by size, what head-only fine-tuning touches, and how legal moves are handled.
 - [analysis/](analysis/): the scripts behind the findings. They run from the `maia3-deep-value` checkout, not from here (see its README).
-- `data/samples/`: 200 Lichess blitz games each from June 2022 and June 2024, in the format of `maia3-deep-value/evals/data/games.jsonl`.
-- `finetune/`, `scripts/`, `tests/`: empty, for the code to come.
+- `finetune/`: the data builder (`data.py`), checkpoint loading and saving (`model.py`), head training (`train.py`), the three measures (`measures.py`).
+- `scripts/`: `fetch_month.py`, `build_tables.py`, `train_3a.py`, `checks.py` (the five checks), `run_deep.py` and `run_deep_arms.sh` (deep value with a checkpoint), `one_move_step.py` (every legal move valued afresh, for the one-move step), `compare.py`, `baseline_vs_findings.py`.
+- `data/samples/`: 200 Lichess blitz games each from June 2022 and June 2024. `data/cache/` (ignored) holds the fetched months and the cached tables; `checkpoints/` (ignored) holds `maia3-5m-value-3a.pt` and its variants.
+- Deep-value results: arm 2 in `../maia3-deep-value/evals/results/{main,games}-5m`, arm 4 in `evals/results/{main,games}-5m-3a` here. One-move step rows: `evals/results/step-5m` (arms 1, 1b, 2) and `step-5m-3a` (arms 3a, 4).
+- The one-move step (the policy-weighted average value after the move minus the value before, ideal 0 at every board state) is the stability measure to lead with: unlike the change over the move played, all of its spread is the model's. Width from 10th to 90th percentile: 15.3 points for arm 1, 13.4 for 1b and 3a, 1.9 for the deep arms.
 
-The next step is step 0 and step 1 of the plan: set up the environment, then the 5M baselines.
+Result of step 5 in one line: fine-tuning the head on game results removes the lean (mover drop from ply 60 on +9.5 to +0.9) at slightly better accuracy, but leaves most of the zig-zag (correlation of successive changes -0.65 to -0.45, against -0.09 for the deep value), about the same as the three-number offset of arm 1b.
+
+Training board states must be drawn from the whole game, not from ply 8 on: a head trained from ply 8 was badly wrong on the first 8 plies, which the stability measure includes.
 
 ## What is settled
 

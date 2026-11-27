@@ -1,0 +1,66 @@
+"""Build the cached tables in data/cache/ (see finetune/data.py for the columns).
+
+    python scripts/build_tables.py oct_whole oct_main          # the October 2026 sample every arm is scored on
+    python scripts/build_tables.py train oct_large jun24_large
+    python scripts/build_tables.py oct_main --model maia3-79m  # for the label-order check
+    python scripts/build_tables.py oct_whole oct_main oct_large --checkpoint checkpoints/x.pt --tag x
+
+Tables:
+    train        September 2026, 200,000 games, 2 board states uniformly from the whole game plus 2 from ply 60 on
+    oct_large    October 2026, 20,000 games not in the 2,400-game sample, 8 board states per game
+    jun24_large  June 2024 (inside Maia-3's training period), 20,000 games, 8 board states per game
+    oct_main     the 2,400-game October sample, the 5 board states per game that evals/run_eval.py scores
+    oct_whole    the first 25 games per rating band of that sample, every board state (for stability)
+    jun24_whole, jun22_whole   the 200-game samples in data/samples/, every board state (to recheck docs/findings.md)
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from finetune import CACHE, DEEP, OCT_SAMPLE, ROOT
+from finetune.data import build_table, read_games, save_table
+from finetune.model import load_maia
+
+sys.path.insert(0, str(DEEP / "evals"))
+
+
+def whole_games(games: list[dict], per_bin: int = 25) -> list[dict]:
+    """The first `per_bin` games of each rating band (the file is ordered by band), as analysis/lean_by_year.py."""
+    per = len(games) // 8
+    return [g for b in range(8) for g in games[b * per:b * per + per_bin]]
+
+
+SPECS = {
+    "train": (lambda: read_games(CACHE / "games_2026-09.jsonl"), "train"),
+    "oct_large": (lambda: read_games(CACHE / "games_2026-10.jsonl"), "uniform"),
+    "jun24_large": (lambda: read_games(CACHE / "games_2024-06.jsonl"), "uniform"),
+    "oct_main": (lambda: read_games(OCT_SAMPLE), "eval"),
+    "oct_whole": (lambda: whole_games(read_games(OCT_SAMPLE)), "all"),
+    "jun24_whole": (lambda: whole_games(read_games(ROOT / "data/samples/games_2024-06.jsonl")), "all"),
+    "jun22_whole": (lambda: whole_games(read_games(ROOT / "data/samples/games_2022-06.jsonl")), "all"),
+}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("tables", nargs="+", choices=list(SPECS))
+    ap.add_argument("--model", default="maia3-5m")
+    ap.add_argument("--checkpoint", help="a checkpoint saved by finetune.model.save_checkpoint")
+    ap.add_argument("--tag", help="suffix of the table files when --checkpoint is given")
+    ap.add_argument("--device", default="mps")
+    ap.add_argument("--workers", type=int, default=6)
+    a = ap.parse_args()
+    maia = load_maia(a.model, device=a.device, checkpoint=a.checkpoint)
+    model = a.model if a.checkpoint is None else f"{a.model}-{a.tag}"
+    for name in a.tables:
+        games, mode = SPECS[name]
+        games = games()
+        print(f"{name}: {len(games)} games, mode {mode}, {maia.name}", flush=True)
+        p = save_table(build_table(games, mode, maia, workers=a.workers), name, model)
+        print(f"   -> {p}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
