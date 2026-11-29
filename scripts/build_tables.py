@@ -17,6 +17,7 @@ Tables:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
 from finetune import CACHE, DEEP, OCT_SAMPLE, ROOT
@@ -32,7 +33,17 @@ def whole_games(games: list[dict], per_bin: int = 25) -> list[dict]:
     return [g for b in range(8) for g in games[b * per:b * per + per_bin]]
 
 
+def labelled_games() -> list[dict]:
+    """The September games that have deep-value labels (scripts/label_deep.py), in file order."""
+    ids = {json.loads(l)["game"] for l in open(CACHE / "deep_labels" / "eps0.05.jsonl")}
+    return [g for g in read_games(CACHE / "games_2026-09.jsonl") if g["id"] in ids]
+
+
 SPECS = {
+    # the up to 8 board states before each row of the table of the same name, value logits only (finetune/history.py)
+    "train_hist": (labelled_games, "train_hist"),
+    "oct_large_hist": (lambda: read_games(CACHE / "games_2026-10.jsonl"), "uniform_hist"),
+    "oct_main_hist": (lambda: read_games(OCT_SAMPLE), "eval_hist"),
     "train": (lambda: read_games(CACHE / "games_2026-09.jsonl"), "train"),
     "oct_large": (lambda: read_games(CACHE / "games_2026-10.jsonl"), "uniform"),
     "jun24_large": (lambda: read_games(CACHE / "games_2024-06.jsonl"), "uniform"),
@@ -58,7 +69,7 @@ def main():
         games, mode = SPECS[name]
         games = games()
         print(f"{name}: {len(games)} games, mode {mode}, {maia.name}", flush=True)
-        p = save_table(build_table(games, mode, maia, workers=a.workers), name, model)
+        p = save_table(build_table(games, mode, maia, workers=a.workers, feat=not name.endswith("_hist")), name, model)
         print(f"   -> {p}", flush=True)
 
 

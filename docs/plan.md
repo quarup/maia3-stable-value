@@ -33,7 +33,8 @@ All on the same checkpoint (5M first), scored on the October 2026 games of `maia
 | 3b | Value head fine-tuned towards the deep value | 1 | released |
 | 3c | Released value head plus a correction that reads all 64 squares (step 6b) | 1 | released |
 | 4 | Deep value with the fine-tuned head of arm 3a at the leaves | about 390 | released |
-| 5 | Whole model fine-tuned on both losses (step 7, only if earned) | 1 | fine-tuned |
+| 5 | Whole model fine-tuned on both losses (step 7) | 1 | fine-tuned |
+| 6 | A history head: the value also sees its own value at earlier plies (step 7) | 1 | released |
 
 Arm 3b is the one most likely to meet the goal: it trains the head on the tree's stable output, and its targets are far less noisy than game results, so it should need far fewer board states.
 
@@ -119,12 +120,21 @@ Done on 28 November 2026, with an added arm 3d (a retrained copy of the last blo
 
 Done on 29 November 2026 ([results.md](results.md)): a tree of about 8 evaluations has the full tree's stability, and averaging the head's value with its value one ply before removes the zig-zag at one evaluation without adding accuracy. From here on every result is reported with its evaluations per board state.
 
-### 7. Whole-model fine-tune, arm 5, only if earned
+### 7. History head (arm 6) and whole-model training (arm 5)
 
-Do this if head-only training cannot reach the stability bar, or if step 1 shows the policy has drifted on recent games.
+Done on 29 November 2026 ([results.md](results.md), steps 7a and 7b). The two arms answer different questions and can be combined.
 
-- Train all weights of the 5M model on both losses, with the paper's weighting (value 0.1 against policy 1) as the starting point, at a low learning rate (1e-5). It runs at 445 positions a second on the Mac.
-- The policy now changes, so the policy measure is a pass or fail, and the deep value has to be rerun on the new model for a fair arm 4.
+| | Arm 5 | Arm 6 |
+| --- | --- | --- |
+| What trains | every weight of the model | a new small head; the model is untouched |
+| What the value reads | the position | the position's value and the value at earlier plies of the game |
+| Policy | changes, so it is measured as pass or fail | bit-identical |
+| Value depends on how the position was reached | no | yes |
+| Question | is the frozen body the limit? | does the value's own history remove the zig-zag? |
+
+- **Arm 6** (`finetune/history.py`, `scripts/train_hist.py`): the ordinary head gives the base value; the history head corrects it from the base values at the 1 to 8 board states before. Names: `6s-` reads values only, `6-` also the 256 features; `-deep` is trained towards the tree, `-res` towards results; `-k1` sees one ply back; `-on-<arm>` sits on a fine-tuned model.
+- **Arm 5** (`scripts/train_whole.py`): the move played plus the value loss with weight 1 (not the paper's 0.1, since changing the body for the value is the point), learning rate 1e-5 for the body and 1e-4 for the value head, 4 passes over the 300,001 labelled board states. `5-deep` towards the tree, `5-res` towards results.
+- Every result is reported with its model evaluations per board state.
 
 ### 8. Repeat on 79M
 

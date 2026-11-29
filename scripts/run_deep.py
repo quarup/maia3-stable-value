@@ -35,7 +35,7 @@ def main():
     if "--eps" not in argv:
         argv += ["--eps", "0.002"]
     module = {"eval": run_eval, "games": run_games}[which]
-    module.Maia = lambda model, device="cpu": load_maia(model, device=device, checkpoint=checkpoint)
+    module.Maia = lambda model, device="cpu": load_maia(model, device=device, checkpoint=checkpoint, corrected=True)
     os.chdir(ROOT)
     sys.argv = [module.__file__] + argv
     module.main()

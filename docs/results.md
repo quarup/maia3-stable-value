@@ -6,7 +6,9 @@ All numbers are for the 5M model, tested on October 2026 games. Only weights use
 
 ## Where things stand (28 November 2026)
 
-No one-evaluation value tried so far comes near the deep value on stability, and the three ways of giving the value more to work with all stop at the same place as the plain distilled head (arm 3b). Reading all 64 squares (3c), retraining the last two or four transformer blocks for the value (3d), and three times the labels each leave the one-move step about 11 points wide, against 1.9 for the tree. A model 15 times larger (79M) is no closer to its own tree either. What is left untried with one evaluation is training the whole body (step 7 of [plan.md](plan.md)); the evidence below makes a large gain from it unlikely. A very small tree does what the heads could not: 8 evaluations give the full tree's stability over the move played (step 6c).
+**Update, 29 November 2026:** a one-evaluation value that also sees its own value one ply earlier (arm 6, a history head of 707 weights) matches the tree's stability over the move played; training all weights (arm 5) adds nothing over training the head. See steps 7a and 7b below. The rest of this section is about values that read the position only.
+
+No position-only one-evaluation value tried so far comes near the deep value on stability, and the three ways of giving the value more to work with all stop at the same place as the plain distilled head (arm 3b). Reading all 64 squares (3c), retraining the last two or four transformer blocks for the value (3d), and three times the labels each leave the one-move step about 11 points wide, against 1.9 for the tree. A model 15 times larger (79M) is no closer to its own tree either. What is left untried with one evaluation is training the whole body (step 7 of [plan.md](plan.md)); the evidence below makes a large gain from it unlikely. A very small tree does what the heads could not: 8 evaluations give the full tree's stability over the move played (step 6c).
 
 Arm 3b is the best single checkpoint so far: it is the simplest, and nothing larger beats it.
 
@@ -159,9 +161,73 @@ The user's framing on 29 November 2026: report the number of model evaluations p
 - **Accuracy is bought only with evaluations.** History never changes MSE.
 - The history rows are a linear fit on the October games themselves (cross-validated by game), not a trained model. Step 7 trains it properly.
 
+## Step 7a: a trained history head (arm 6), body frozen
+
+Tables: [results/step7-history.md](../results/step7-history.md). Code: `finetune/history.py`, `scripts/train_hist.py`.
+
+The model is run once per board state. Its ordinary head gives the base value; a small history head corrects it from the base values at the board states before in the same game. It never reads its own corrected output, so errors cannot feed on themselves, and a caller only keeps the base outputs of the last plies. Trained on the 300,001 labelled September board states, tested on October. The policy is untouched.
+
+| Arm | Reads | Target | Weights | One-move step width | Steps of 5 points or more | Change per move, sd | Correlation of successive changes | Change in MSE ×1000 from arm 1 (95%) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1. Released head | | | | 15.3 | 37% | 8.7 | −0.65 | |
+| 3b-300k | | tree | 66,563 | 11.0 | 25% | 6.3 | −0.39 | −0.35 (−0.48 to −0.21) |
+| 6s-deep-k1 | values, 1 ply back | tree | 707 | 7.9 | 14% | 4.9 | −0.08 | −0.57 (−0.69 to −0.43) |
+| 6s-deep | values, 8 plies back | tree | 2,499 | 8.6 | 15% | 5.0 | −0.10 | −0.61 (−0.74 to −0.48) |
+| 6-deep | values, 8 plies, and the 256 features | tree | 18,883 | 9.4 | 18% | 5.2 | −0.19 | −0.60 (−0.74 to −0.45) |
+| 6s-res-k1 | values, 1 ply back | results | 707 | 9.0 | 18% | 5.2 | −0.19 | −0.68 (−0.79 to −0.57) |
+| 6s-res | values, 8 plies back | results | 2,499 | 10.0 | 21% | 5.9 | −0.21 | −0.70 (−0.83 to −0.57) |
+| 6-res | values, 8 plies, features | results | 18,883 | 12.2 | 30% | 7.2 | −0.43 | −0.48 (−0.64 to −0.33) |
+| 2. Deep value | | | about 350 evaluations | 1.9 | 0% | 4.8 | −0.09 | −4.96, main run |
+
+All history arms cost one evaluation per board state. Their one-move step is not strictly comparable with the other rows: part of it is the real news in the last move played.
+
+- **It holds out of sample.** The linear test was fitted on the test games; this is trained on September and tested on October. With one ply of history and 707 weights the change over the move played is as steady as the full tree's (sd 4.9 against 4.8, correlation −0.08 against −0.09).
+- **The smallest head is the best.** More plies of history and the position's features each make it less steady; the features let it overfit what the history is there to cancel.
+- **The tree is the better target here too.** On the same inputs, training towards the tree gives −0.08 where results give −0.19. Results give the better cross-entropy, mostly in late positions (−0.041 against −0.012).
+- **Accuracy improves slightly but really**: MSE ×1000 −0.6 against the released head, about twice the gain of any position-only head, and a thirtieth of the 8-evaluation tree's gain on its own set.
+- **It does not bring the value closer to the tree than the other heads**: 3.6 to 3.7 points on held-out board states, the same floor. It is steadier because consecutive errors cancel, not because each value is better.
+
+## Step 7b: all weights trained (arm 5), and history on top
+
+Tables: [results/step7-whole.md](../results/step7-whole.md). Code: `scripts/train_whole.py`, `scripts/run_step7.sh`.
+
+Every weight of the 5M model trains on the 300,001 labelled September board states: cross-entropy on the move played plus, with weight 1, the value loss (towards the tree in 5-deep, towards the result in 5-res). Learning rate 1e-5 for the body and 1e-4 for the value head, 4 passes. The value still reads the position only.
+
+| Arm | Evaluations | What trains | Target | One-move step width | Change per move, sd | Correlation of successive changes | Change in MSE ×1000 from arm 1 (95%) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1. Released head | 1 | | | 15.3 | 8.7 | −0.65 | |
+| 3b-300k | 1 | value head | tree | 11.0 | 6.3 | −0.39 | −0.35 (−0.48 to −0.21) |
+| 5-deep | 1 | all weights | tree | 11.6 | 6.4 | −0.40 | −0.44 (−0.59 to −0.30) |
+| 3a | 1 | value head | results | 13.4 | 7.5 | −0.45 | −0.29 (−0.44 to −0.13) |
+| 5-res | 1 | all weights | results | 14.1 | 7.8 | −0.46 | −0.38 (−0.55 to −0.20) |
+| 6s-deep-k1 | 1 | history head on the released model | tree | 7.9 | 4.9 | −0.08 | −0.57 (−0.69 to −0.43) |
+| 6s-deep-k1-on-5-deep | 1 | history head on 5-deep | tree | 8.7 | 5.1 | −0.18 | −0.56 (−0.70 to −0.40) |
+| 6s-deep-k1-on-5-res | 1 | history head on 5-res | tree | 7.9 | 5.2 | −0.08 | −0.70 (−0.88 to −0.51) |
+| 2. Deep value | about 350 | | | 1.9 | 4.8 | −0.09 | −4.96, main run |
+
+- **Training the body buys nothing over training the head.** 5-deep equals 3b-300k and 5-res equals 3a on every measure, within the intervals. On held-out September board states 5-deep ends 3.72 points from the tree, where the head alone ended 3.73. The frozen body was not the limit.
+- **The policy gets very slightly worse, from overfitting.** On 160,000 October board states top-1 goes from 55.17% to 55.09% (5-deep; change −0.09, 95% interval −0.19 to +0.01) and 55.08% (5-res), and the negative log-likelihood from 1.3728 to 1.3767 (+0.0039, +0.0030 to +0.0048) and 1.3764. The loss is before ply 60; late positions are unchanged. On the board states it trained on, top-1 rose from 56.64% to 57.86% while on held-out September ones it fell from 56.82% to 56.66%: 5 million weights memorising 300,001 positions. The move played is a free label, so a rerun could put the policy loss on millions of positions.
+- **The value did not overfit, and still did not move further.** For 5-deep the distance to the tree is 3.62 points on training rows and 3.72 held-out (from 4.66 and 4.71).
+- **A history head on a whole-trained model is no better than on the released one.** The best combination (history towards the tree on 5-res) matches 6s-deep-k1 for stability and is slightly more accurate, mostly late on (cross-entropy −0.024 after a player was under 30 seconds, against −0.012), at the cost of a changed policy.
+- **This was 4 passes over 300,001 board states**, not a long run: more data or a higher learning rate were not tried. But the value moved as far as the head alone moves it and no further, which is the same pattern as the tower (arm 3d).
+
+## Where this leaves the choice (evaluations per board state)
+
+| Option | Evaluations | Stability over the move played | One-move step width | Accuracy against the released head (MSE ×1000) | Policy | Depends on the path |
+| --- | --- | --- | --- | --- | --- | --- |
+| Released head | 1 | sd 8.7, correlation −0.65 | 15.3 | | released | no |
+| 3b: distilled head | 1 | 6.5, −0.40 | 11.2 | −0.36 | released | no |
+| (b) 6s-deep-k1: history head | 1 | 4.9, −0.08 | 7.9 | −0.57 | released | yes |
+| (a) Tree, about 4 evaluations | 4 | 5.0, −0.09 | 5.8 | −3.16 (main run) | released | no |
+| (a) Tree, about 8 | 8 | 4.7, −0.04 | 4.3 | −3.83 (main run) | released | no |
+| (a) Tree, about 15 | 15 | 4.7, −0.05 | 3.0 | −4.25 (main run) | released | no |
+| (a) Full tree | about 370 | 4.8, −0.09 | 1.9 | −4.96 (main run) | released | no |
+
+Option (c), a small tree with history, only helps at 2 evaluations (step 6c). A history head on the tree's value was fitted linearly, not trained.
+
 ## What is next
 
-Step 7 of [plan.md](plan.md): train all weights, with the history of the value as an input, towards the tree and towards game results.
+For the user to decide. Candidates: package option (b) as the one checkpoint (released weights plus 707); train a history head on a small tree's value for option (c); repeat (b) on the 79M model (step 8); a longer whole-model run is the least promising.
 
 ## Side results
 

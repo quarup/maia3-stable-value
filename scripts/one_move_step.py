@@ -29,6 +29,58 @@ from finetune.data import read_games
 from finetune.model import load_maia
 
 
+def with_history(maia, picks, done, out):
+    """The same rows for a checkpoint with a history head (finetune/history.py): "head" is the corrected value of
+    the board state given the game so far, v1 the corrected value after each legal move, whose history then
+    starts with this board state. One model evaluation per board state, as for any head."""
+    import numpy as np
+    from finetune.history import Runner, before
+    run = Runner(maia, maia.history_state)
+    K = run.head.k
+    val = lambda p: p[:, 2] + 0.5 * p[:, 1]
+    n = 0
+    for g in picks:
+        if g["id"] in done:
+            continue
+        moves = g["moves"].split()
+        ply = random.Random(g["id"] + "tail").randrange(8, len(moves))
+        b = chess.Board()
+        for u in moves[:ply]:
+            b.push_uci(u)
+        we, be = g["white_elo"], g["black_elo"]
+        white = b.turn == chess.WHITE
+        me, op = (we, be) if white else (be, we)
+        e = maia.evaluate([b], me, op)[0]
+        root_feat = run._feat.float().cpu().numpy()
+        root = np.log(np.clip(np.array([[e.loss, e.draw, e.win]]), 1e-12, 1))
+        prev = before(g, ply, K)
+        pl, _ = run.base([x[0] for x in prev], [x[1] for x in prev], [x[2] for x in prev])
+        hist = np.zeros((1, K, 3), np.float32)
+        ok = np.zeros((1, K), bool)
+        hist[0, :len(prev)], ok[0, :len(prev)] = pl, True
+        head = float(val(run.correct(root, root_feat, hist, ok))[0])
+        kids = []
+        for uci, _ in e.policy:
+            nb = b.copy()
+            nb.push_uci(uci)
+            kids.append(nb)
+        live = [i for i, k in enumerate(kids) if not k.is_game_over()]
+        v1 = [1.0 if k.is_checkmate() else 0.5 for k in kids]          # for the player to move at the root
+        if live:
+            kl, kf = run.base([kids[i] for i in live], op, me)
+            kh = np.repeat(np.concatenate([root[:, None, :].astype(np.float32), hist[:, :K - 1]], axis=1), len(live), axis=0)
+            kok = np.repeat(np.concatenate([np.ones((1, 1), bool), ok[:, :K - 1]], axis=1), len(live), axis=0)
+            for i, v in zip(live, val(run.correct(kl, kf, kh, kok))):
+                v1[i] = 1.0 - float(v)
+        row = {"game": g["id"], "ply": ply, "pieces": chess.popcount(b.occupied), "head": round(head, 5),
+               "p": [round(p, 7) for _, p in e.policy], "v1": [round(x, 5) for x in v1],
+               "kid_pieces": [chess.popcount(k.occupied) for k in kids], "evals": 1 + len(live)}
+        with open(out, "a") as f:
+            f.write(json.dumps(row) + "\n")
+        n += 1
+    print(f"done: {n} new positions with the history head -> {out}", flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("name", help="results go to evals/results/<name>/")
@@ -38,15 +90,19 @@ def main():
     ap.add_argument("--eps", type=float, default=0.01)
     ap.add_argument("--device", default="mps")
     ap.add_argument("--head-only", action="store_true", help="no trees: deep and vd are left out (one-evaluation arms)")
+    ap.add_argument("--tree-history", action="store_true",
+                    help="with a history-head checkpoint: its corrected value at every node of the trees (a leaf's history is its parent)")
     a = ap.parse_args()
     folder = ROOT / "evals/results" / a.name
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / "shard-0-of-1.jsonl"
     done = {json.loads(l)["game"] for l in open(out)} if out.exists() else set()
     picks = random.Random(23).sample(read_games(OCT_SAMPLE), a.positions)          # as evals/tail_deep.py
-    maia = load_maia(a.model, device=a.device, checkpoint=a.checkpoint)
+    maia = load_maia(a.model, device=a.device, checkpoint=a.checkpoint, corrected=a.tree_history)
     (folder / "run.json").write_text(json.dumps({"model": maia.name, "eps": a.eps, "positions": a.positions}))
     t0, n = time.time(), 0
+    if getattr(maia, "history_state", None) and not a.tree_history:
+        return with_history(maia, picks, done, out)
     for g in picks:
         if g["id"] in done:
             continue

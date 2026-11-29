@@ -80,7 +80,28 @@ def plies_train(game: dict, k_uniform: int = 2, k_late: int = 2) -> list[tuple[i
     return sorted([(t, 0) for t in first] + [(t, 1) for t in extra])
 
 
-MODES = {"all": plies_all, "eval": plies_eval, "uniform": plies_uniform, "train": plies_train}
+HIST = 8          # how many earlier board states of the game a history head may see (finetune/history.py)
+
+
+def _before(plies: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The up to HIST board states before each of `plies` (stratum 2): where the value's history is read."""
+    return [(s, 2) for s in sorted({t - j for t, _ in plies for j in range(1, HIST + 1) if t - j >= 0})]
+
+
+def plies_train_hist(game: dict) -> list[tuple[int, int]]:
+    return _before(plies_train(game))
+
+
+def plies_uniform_hist(game: dict) -> list[tuple[int, int]]:
+    return _before(plies_uniform(game))
+
+
+def plies_eval_hist(game: dict) -> list[tuple[int, int]]:
+    return _before(plies_eval(game))
+
+
+MODES = {"all": plies_all, "eval": plies_eval, "uniform": plies_uniform, "train": plies_train,
+         "train_hist": plies_train_hist, "uniform_hist": plies_uniform_hist, "eval_hist": plies_eval_hist}
 
 
 # --- one game -> arrays ---------------------------------------------------------------------------------
@@ -103,7 +124,7 @@ def encode_game(game: dict, plies: list[tuple[int, int]]) -> dict[str, np.ndarra
     b = chess.Board()
     low = 10 ** 9                  # the lowest clock either player has shown before this ply
     row = 0
-    for t in range(max(want) + 1):
+    for t in range(max(want, default=-1) + 1):
         if t in planes_at:
             planes[t] = _piece_planes(b)
         if t in want:
@@ -185,10 +206,12 @@ KEEP = ("ply", "plies", "pieces", "late", "mover_elo", "oppo_elo", "white_to_mov
         "time_forfeit", "game")
 
 
-def build_table(games: list[dict], mode: str, maia, *, batch: int = 512, workers: int = 6, log=print) -> dict:
-    """Encode the board states of `games`, run the model once over them, and return the table."""
+def build_table(games: list[dict], mode: str, maia, *, batch: int = 512, workers: int = 6, log=print, feat: bool = True) -> dict:
+    """Encode the board states of `games`, run the model once over them, and return the table.
+    `feat=False` leaves the 256 features out (history tables need only the value logits)."""
     fwd = Forward(maia)
-    cols: dict[str, list] = {k: [] for k in KEEP + ("feat", "vlogits", "nll", "top1")}
+    out_keys = ("feat", "vlogits", "nll", "top1") if feat else ("vlogits", "nll", "top1")
+    cols: dict[str, list] = {k: [] for k in KEEP + out_keys}
     pending: list[dict] = []
     n_pending = 0
     t0, done = time.time(), 0
@@ -201,7 +224,7 @@ def build_table(games: list[dict], mode: str, maia, *, batch: int = 512, workers
         for s in range(0, len(enc["ply"]), batch):
             part = {k: v[s:s + batch] for k, v in enc.items()}
             res = fwd(part)
-            for k in ("feat", "vlogits", "nll", "top1"):
+            for k in out_keys:
                 cols[k].append(res[k])
         for k in KEEP:
             cols[k].append(enc[k])

@@ -4,7 +4,7 @@ Experiment: does fine-tuning the Maia-3 value head remove the move-to-move zig-z
 
 ## State
 
-Steps 0 to 6b of the plan are done (5M model, policy untouched; step 6b on 28 November 2026). The next step is the user's call, between the options under "What is left to try" in [docs/results.md](docs/results.md): whole-model training towards the tree (step 7), measuring a very small tree, or accepting arm 3b.
+Steps 0 to 7 of the plan are done on the 5M model (step 7 on 29 November 2026). The next step is the user's call, between the options under "What is left to try" in [docs/results.md](docs/results.md): whole-model training towards the tree (step 7), measuring a very small tree, or accepting arm 3b.
 
 - [docs/findings.md](docs/findings.md): what was measured before training, with numbers. Read it first.
 - [docs/results.md](docs/results.md): the conclusions from the trained arms. Read it second, and add each new step's conclusions to it. The tables behind it are generated into `results/` (`step5-3a.md` by `scripts/compare.py`, `step6-3b.md` and `step6b-3c-3d.md` by `scripts/eval_heads.py`); do not edit those by hand.
@@ -24,6 +24,8 @@ Result of step 6 in one line: training the head towards the deep value (arm 3b) 
 Result of step 6b in one line: a path reading all 64 squares (arm 3c), a retrained copy of the last 2 or 4 blocks used for the value only (arm 3d) and three times the labels all stop where arm 3b does (about 3.7 points from the tree on held-out board states, one-move step about 11 points wide), so the mean over squares is not the limit; the 79M head is no closer to its own tree and errs in the same positions.
 
 Result of step 6c in one line: a tree of about 8 evaluations (eps 0.1) has the full tree's stability over the move played (correlation −0.04) and three quarters of its accuracy gain, and even 2 evaluations beat every trained head; averaging the head with its value one ply earlier (0.7 and 0.3) also removes the zig-zag but adds no accuracy and makes the value depend on the path. Files: `scripts/tree_sizes.py`, `scripts/run_step_sizes.sh`, `scripts/history_fit.py`, `results/step6c-tree-sizes.md`, `evals/results/step-5m-eps*`.
+
+Result of step 7 in one line: a history head of 707 weights (arm 6s-deep-k1: the base value now and one ply earlier, trained towards the tree, model untouched) matches the tree's stability over the move played at one evaluation (sd 4.9, correlation −0.08) with slightly better accuracy, at the price of a value that depends on the path; training all weights (arm 5) equals training the head alone and costs under 0.1 point of policy top-1. Files: `finetune/history.py`, `scripts/train_hist.py`, `scripts/train_whole.py`, `scripts/run_step7.sh`, `results/step7-history.md`, `results/step7-whole.md`; `*_hist` tables hold the base value at the 8 board states before each row; `data/cache/enc_train/` the encoded inputs. Report every result with its model evaluations per board state: the user wants to choose between (a) the deep value, (b) one evaluation with history, (c) both.
 
 Step 6b files: `finetune/squares.py` and `finetune/tower.py` (the extra value paths; `load_maia` installs them from `value_squares.*` and `value_tower.*` keys), `scripts/cache_squares.py`, `scripts/train_3c.py`, `scripts/train_3d.py`, `scripts/run_300k.sh`, `scripts/residual_by_situation.py`. `data/cache/deep_labels/eps0.05.jsonl` holds 300,001 small-tree labels; arm 3b uses the first 100,001.
 

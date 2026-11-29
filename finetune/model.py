@@ -12,6 +12,8 @@ from deep_value import Maia
 from .squares import PREFIX as SQUARES, install as install_squares
 from .tower import PREFIX as TOWER, install as install_tower
 
+HISTORY = "value_history."          # finetune/history.py; not imported here, it needs chess and data
+
 HEAD_KEYS = ("fc_value_hid.weight", "fc_value_hid.bias", "fc_value.weight", "fc_value.bias")
 
 
@@ -29,10 +31,13 @@ def released_state(model: str) -> dict:
     return torch.load(released_path(model), map_location="cpu", weights_only=True)
 
 
-def save_checkpoint(model: str, head: dict | None, path, squares: dict | None = None, tower: dict | None = None) -> Path:
+def save_checkpoint(model: str, head: dict | None, path, squares: dict | None = None, tower: dict | None = None,
+                    history: dict | None = None, base=None) -> Path:
     """Write one full checkpoint: every released tensor, with the four value-head tensors taken from `head` (if
     given), and the tensors of a squares path (finetune/squares.py, arm 3c) added under "value_squares."."""
-    state = released_state(model)
+    state = released_state(model) if base is None else torch.load(base, map_location="cpu", weights_only=True)
+    for k, v in (history or {}).items():                     # a history head (finetune/history.py), on top of `base`
+        state[HISTORY + k] = v.detach().to("cpu").clone()
     if head is not None:
         assert set(head) == set(HEAD_KEYS), sorted(head)
         for k in HEAD_KEYS:
@@ -48,21 +53,28 @@ def save_checkpoint(model: str, head: dict | None, path, squares: dict | None = 
     return path
 
 
-def load_maia(model: str = "maia3-5m", device: str = "cpu", checkpoint=None, batch: int = 128) -> Maia:
-    """The `Maia` wrapper of maia3-deep-value, on the released weights or on a checkpoint saved here."""
+def load_maia(model: str = "maia3-5m", device: str = "cpu", checkpoint=None, batch: int = 128, corrected: bool = False) -> Maia:
+    """The `Maia` wrapper of maia3-deep-value, on the released weights or on a checkpoint saved here.
+    `corrected=True` on a checkpoint with a history head returns an evaluator whose value is the corrected one
+    (finetune.history.HistoryMaia), for trees; otherwise the head is left to the caller in `maia.history_state`."""
     maia = Maia(model, device=device, batch=batch)
     if checkpoint is not None:
         state = torch.load(checkpoint, map_location=device, weights_only=True)
         state = {k.replace("smolgen", "gab"): v for k, v in state.items()}      # as maia3.uci.load_model
         squares = {k[len(SQUARES):]: state.pop(k) for k in list(state) if k.startswith(SQUARES)}
         tower = {k[len(TOWER):]: state.pop(k) for k in list(state) if k.startswith(TOWER)}
+        history = {k[len(HISTORY):]: state.pop(k).cpu() for k in list(state) if k.startswith(HISTORY)}
         maia.model.load_state_dict(state, strict=True)
+        maia.history_state = history or None                 # applied by the caller along a game, not in the forward pass
         if squares:
             install_squares(maia.model, squares)
         if tower:
             install_tower(maia.model, tower)
         maia.model.eval()
         maia.name = f"{maia.name}+{Path(checkpoint).stem}"
+        if corrected and maia.history_state:
+            from .history import HistoryMaia
+            return HistoryMaia(maia, maia.history_state)
     return maia
 
 
