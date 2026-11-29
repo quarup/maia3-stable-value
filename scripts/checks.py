@@ -116,11 +116,13 @@ def check_features(a):
 
 
 def check_policy(a):
-    """State dicts differ only in the four value-head tensors; policy logits are identical on real inputs."""
+    """State dicts differ only in the four value-head tensors, or add tensors of a value-only path (the squares path of
+    arm 3c, the value tower of arm 3d) and change none; policy logits are identical on real inputs."""
     ck = a.checkpoint or CHECKPOINTS / "maia3-5m-value-3a.pt"
     new = torch.load(ck, map_location="cpu", weights_only=True)
     old = released_state(a.model)
-    same_keys = set(new) == set(old)
+    added = sorted(k for k in new if k not in old)
+    same_keys = set(old) <= set(new) and all(k.startswith(("value_squares.", "value_tower.")) for k in added)
     changed = [k for k in old if not torch.equal(old[k], new[k])]
     games = read_games(OCT_SAMPLE)[::60]
     outs = []
@@ -137,8 +139,8 @@ def check_policy(a):
         outs.append((torch.cat(logits), torch.cat(values)))
     same_policy = torch.equal(outs[0][0], outs[1][0])
     dvalue = (outs[0][1] - outs[1][1]).abs().max().item()
-    verdict("policy", same_keys and set(changed) <= set(HEAD_KEYS) and len(changed) > 0 and same_policy and dvalue > 0,
-            f"{ck}: tensors that differ from the released file {changed}; policy logits on {len(outs[0][0])} board "
+    verdict("policy", same_keys and set(changed) <= set(HEAD_KEYS) and (changed or added) and same_policy and dvalue > 0,
+            f"{ck}: tensors that differ from the released file {changed}, {len(added)} added for the value only; policy logits on {len(outs[0][0])} board "
             f"states bit-identical: {same_policy}; value logits differ by up to {dvalue:.2f} (the head did change)")
 
 

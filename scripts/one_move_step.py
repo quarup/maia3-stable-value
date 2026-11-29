@@ -37,6 +37,7 @@ def main():
     ap.add_argument("--positions", type=int, default=300)
     ap.add_argument("--eps", type=float, default=0.01)
     ap.add_argument("--device", default="mps")
+    ap.add_argument("--head-only", action="store_true", help="no trees: deep and vd are left out (one-evaluation arms)")
     a = ap.parse_args()
     folder = ROOT / "evals/results" / a.name
     folder.mkdir(parents=True, exist_ok=True)
@@ -62,14 +63,15 @@ def main():
             nb = b.copy()
             nb.push_uci(uci)
             kids.append((nb, we, be))
-        deep = DeepValue(maia, eps=a.eps)
+        deep = DeepValue(maia, eps=1.0 if a.head_only else a.eps)          # eps 1: the tree is the board state alone
         est = deep.value_many(kids)
         mover = lambda wdl: scalar(wdl) if white else 1.0 - scalar(wdl)
-        root = DeepValue(maia, eps=a.eps).value(b, we, be)
         row = {"game": g["id"], "ply": ply, "pieces": chess.popcount(b.occupied), "head": round(e.expected, 5),
-               "deep": round(mover(root.wdl), 5), "p": [round(p, 7) for _, p in e.policy],
-               "v1": [round(mover(x.zero_hop), 5) for x in est], "vd": [round(mover(x.wdl), 5) for x in est],
+               "p": [round(p, 7) for _, p in e.policy], "v1": [round(mover(x.zero_hop), 5) for x in est],
                "kid_pieces": [chess.popcount(k[0].occupied) for k in kids], "evals": deep.evals}
+        if not a.head_only:
+            root = DeepValue(maia, eps=a.eps).value(b, we, be)
+            row.update(deep=round(mover(root.wdl), 5), vd=[round(mover(x.wdl), 5) for x in est])
         with open(out, "a") as f:
             f.write(json.dumps(row) + "\n")
         n += 1

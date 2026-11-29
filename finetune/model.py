@@ -9,6 +9,9 @@ import torch
 
 from deep_value import Maia
 
+from .squares import PREFIX as SQUARES, install as install_squares
+from .tower import PREFIX as TOWER, install as install_tower
+
 HEAD_KEYS = ("fc_value_hid.weight", "fc_value_hid.bias", "fc_value.weight", "fc_value.bias")
 
 
@@ -26,13 +29,19 @@ def released_state(model: str) -> dict:
     return torch.load(released_path(model), map_location="cpu", weights_only=True)
 
 
-def save_checkpoint(model: str, head: dict, path) -> Path:
-    """Write one full checkpoint: every released tensor, with the four value-head tensors taken from `head`."""
+def save_checkpoint(model: str, head: dict | None, path, squares: dict | None = None, tower: dict | None = None) -> Path:
+    """Write one full checkpoint: every released tensor, with the four value-head tensors taken from `head` (if
+    given), and the tensors of a squares path (finetune/squares.py, arm 3c) added under "value_squares."."""
     state = released_state(model)
-    assert set(head) == set(HEAD_KEYS), sorted(head)
-    for k in HEAD_KEYS:
-        assert state[k].shape == head[k].shape, k
-        state[k] = head[k].detach().to("cpu", state[k].dtype).clone()
+    if head is not None:
+        assert set(head) == set(HEAD_KEYS), sorted(head)
+        for k in HEAD_KEYS:
+            assert state[k].shape == head[k].shape, k
+            state[k] = head[k].detach().to("cpu", state[k].dtype).clone()
+    for k, v in (squares or {}).items():
+        state[SQUARES + k] = v.detach().to("cpu", torch.float32).clone()
+    for k, v in (tower or {}).items():                       # a value tower (finetune/tower.py, arm 3d)
+        state[TOWER + k] = v.detach().to("cpu").clone()
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(state, path)
@@ -45,7 +54,13 @@ def load_maia(model: str = "maia3-5m", device: str = "cpu", checkpoint=None, bat
     if checkpoint is not None:
         state = torch.load(checkpoint, map_location=device, weights_only=True)
         state = {k.replace("smolgen", "gab"): v for k, v in state.items()}      # as maia3.uci.load_model
+        squares = {k[len(SQUARES):]: state.pop(k) for k in list(state) if k.startswith(SQUARES)}
+        tower = {k[len(TOWER):]: state.pop(k) for k in list(state) if k.startswith(TOWER)}
         maia.model.load_state_dict(state, strict=True)
+        if squares:
+            install_squares(maia.model, squares)
+        if tower:
+            install_tower(maia.model, tower)
         maia.model.eval()
         maia.name = f"{maia.name}+{Path(checkpoint).stem}"
     return maia

@@ -24,6 +24,7 @@ from finetune.data import load_table, read_games
 from finetune.measures import (apply_offset, fit_offset, mover_bias, paired, softmax, stability_table, value,
                                value_losses, white_wdl)
 from finetune.model import head_module
+from finetune.report import LEGEND, dot, table, verdict
 
 sys.path.insert(0, str(DEEP / "evals"))
 from run_eval import balanced  # noqa: E402
@@ -38,10 +39,8 @@ def say(s: str = ""):
 
 
 def md(head: list[str], rows: list[list]) -> None:
-    say("| " + " | ".join(head) + " |")
-    say("|" + " --- |" * len(head))
-    for r in rows:
-        say("| " + " | ".join(str(x) for x in r) + " |")
+    for line in table(head, rows):
+        say(line)
     say()
 
 
@@ -83,13 +82,23 @@ class Arms:
         return np.where(t["white_to_move"], mv, 1 - mv)
 
 
+def step_cells(x: np.ndarray) -> list[str]:
+    """The cells of a one-move-step row: 10th percentile, median, 90th, width, mean, mean absolute, shares."""
+    lo, mid, hi = np.percentile(x, [10, 50, 90])
+    s5, s10 = (np.abs(x) >= 5).mean() * 100, (np.abs(x) >= 10).mean() * 100
+    return [dot(lo, "tail") + f"{lo:+.1f}", dot(mid, "median") + f"{mid:+.1f}", dot(hi, "tail") + f"{hi:+.1f}",
+            dot(hi - lo, "width") + f"{hi - lo:.1f}", dot(x.mean(), "median") + f"{x.mean():+.1f}",
+            dot(np.abs(x).mean(), "mabs") + f"{np.abs(x).mean():.1f}", dot(s5, "share5") + f"{s5:.0f}%",
+            dot(s10, "share10") + f"{s10:.0f}%"]
+
+
 def result_white(t):
     return np.where(t["white_to_move"], t["label"], 2 - t["label"]) / 2
 
 
 def pm(d: dict, k: str, digits: int = 1, sign: bool = False) -> str:
     f = f"{{:{'+' if sign else ''}.{digits}f}}"
-    s = f.format(d[k])
+    s = (dot(d[k], k) if k in ("sd", "corr", "share5", "drop") else "") + f.format(d[k])
     if k + "_ci" in d:
         s += f" ({f.format(d[k + '_ci'][0])} to {f.format(d[k + '_ci'][1])})"
     return s
@@ -196,6 +205,8 @@ def main():
     p_oct, p_jun = pol(large), pol(jun)
 
     # ================= the comparison table =================
+    say(LEGEND)
+    say()
     say("## Comparison (5M, October 2026 games)")
     say()
     names = {"1": "1. Value head as released", "1b": "1b. Arm 1 with the piece-count offset", "2": "2. Deep value, released model",
@@ -210,15 +221,16 @@ def main():
         if am is None:
             mse = ce = "not run"
         else:
-            mse = f"{am['mse']['mean']:.1f}" + ("" if k == "1" else f"; {am['mse']['diff']:+.2f} ({am['mse']['diff_ci'][0]:+.2f} to {am['mse']['diff_ci'][1]:+.2f})")
-            ce = "n/a" if "ce" not in am else f"{am['ce']['mean']:.4f}" + ("" if k == "1" else f"; {am['ce']['diff']:+.4f} ({am['ce']['diff_ci'][0]:+.4f} to {am['ce']['diff_ci'][1]:+.4f})")
+            mse = ("" if k == "1" else verdict(am['mse']['diff_ci'])) + f"{am['mse']['mean']:.1f}" + ("" if k == "1" else f"; {am['mse']['diff']:+.2f} ({am['mse']['diff_ci'][0]:+.2f} to {am['mse']['diff_ci'][1]:+.2f})")
+            ce = "n/a" if "ce" not in am else ("" if k == "1" else verdict(am['ce']['diff_ci'])) + f"{am['ce']['mean']:.4f}" + ("" if k == "1" else f"; {am['ce']['diff']:+.4f} ({am['ce']['diff_ci'][0]:+.4f} to {am['ce']['diff_ci'][1]:+.4f})")
         if k in big:
             b = big[k]["mse"]
-            bm = f"{b['mean']:.2f}" + ("" if k == "1" else f"; {b['diff']:+.2f} ({b['diff_ci'][0]:+.2f} to {b['diff_ci'][1]:+.2f})")
+            bm = ("" if k == "1" else verdict(b['diff_ci'])) + f"{b['mean']:.2f}" + ("" if k == "1" else f"; {b['diff']:+.2f} ({b['diff_ci'][0]:+.2f} to {b['diff_ci'][1]:+.2f})")
         else:
             bm = "not scored"
-        rows.append([names[k], evals[k], f"{s['sd']:.1f}", f"{s['corr']:+.2f}", f"{s['share5']:.0f}%",
-                     f"{stab60[k]['early']['drop']:+.1f}", f"{l['drop']:+.1f}", mse, ce, bm,
+        rows.append([names[k], evals[k], dot(s['sd'], "sd") + f"{s['sd']:.1f}", dot(s['corr'], "corr") + f"{s['corr']:+.2f}",
+                     dot(s['share5'], "share5") + f"{s['share5']:.0f}%",
+                     dot(stab60[k]['early']['drop'], "drop") + f"{stab60[k]['early']['drop']:+.1f}", dot(l['drop'], "drop") + f"{l['drop']:+.1f}", mse, ce, bm,
                      f"{p_oct[0]['mean']:.1f}%", f"{p_oct[1]['mean']:.3f}"])
     md(["Arm", "Model evaluations", "Change per move, sd (points)", "Correlation of successive changes",
         "Changes of 5 points or more", "Mean mover drop, ply under 60", "Mean mover drop, ply 60 on",
@@ -279,9 +291,7 @@ def main():
                 for k in ("1", "1b", "2", "3a", "4"):
                     x = np.array(steps[k])[m] * 100
                     lo, mid, hi = np.percentile(x, [10, 50, 90])
-                    rows.append([names[k], label, int(m.sum()), f"{lo:+.1f}", f"{mid:+.1f}", f"{hi:+.1f}", f"{hi - lo:.1f}",
-                                 f"{x.mean():+.1f}", f"{np.abs(x).mean():.1f}", f"{(np.abs(x) >= 5).mean() * 100:.0f}%",
-                                 f"{(np.abs(x) >= 10).mean() * 100:.0f}%"])
+                    rows.append([names[k], label, int(m.sum())] + step_cells(x))
             say(f"All five arms, on {len(both)} board states from as many games (those of `evals/tail_deep.py` in "
                 f"maia3-deep-value; `scripts/one_move_step.py`). Every legal move is valued afresh: by the head for arms 1, "
                 f"1b and 3a, by a tree of its own for arms 2 and 4 (eps 0.01, for the board state and for each move).")
@@ -299,10 +309,9 @@ def main():
             for label, m in (("all", sply >= 0), ("ply under 60", sply < 60), ("ply 60 on", sply >= 60)):
                 x = step[m]
                 lo, mid, hi = np.percentile(x, [10, 50, 90])
-                rows.append([names[k], label, int(m.sum()), f"{lo:+.1f}", f"{mid:+.1f}", f"{hi:+.1f}", f"{hi - lo:.1f}",
-                             f"{x.mean():+.1f}", f"{(np.abs(x) >= 5).mean() * 100:.0f}%", f"{(np.abs(x) >= 10).mean() * 100:.0f}%"])
+                rows.append([names[k], label, int(m.sum())] + step_cells(x))
         md(["Arm", "Slice", "Board states", "10th percentile", "Median", "90th percentile", "Width, 10th to 90th", "Mean",
-            "5 points or more either way", "10 points or more"], rows)
+            "Mean absolute", "5 points or more either way", "10 points or more"], rows)
 
     # ================= detail: bias against results by stage =================
     say("## Mover bias against game results, by stage (points; positive over-rates the player to move)")
@@ -317,7 +326,7 @@ def main():
             for k, v in vals.items():
                 b = np.where(tab["white_to_move"], 1, -1) * (v - r) * 100
                 p = paired(b[m], None, g[m])
-                row.append(f"{p['mean']:+.1f} ({p['ci'][0]:+.1f} to {p['ci'][1]:+.1f})")
+                row.append(dot(p['mean'], "bias") + f"{p['mean']:+.1f} ({p['ci'][0]:+.1f} to {p['ci'][1]:+.1f})")
             out.append(row)
         return out
     vals = {"1": value(wl["1"]), "1b": v1b, "3a": value(wl["3a"])}
@@ -343,9 +352,9 @@ def main():
         pb = paired((v1b[m] - res_l[m]) ** 2 * 1000, se1[m] * 1000, lg[m])
         p3 = paired(se3[m] * 1000, se1[m] * 1000, lg[m])
         c1, c3 = paired(ce1[m], None, lg[m]), paired(ce3[m], ce1[m], lg[m])
-        rows.append([nm, int(m.sum()), f"{p1['mean']:.2f}", f"{pb['diff']:+.2f} ({pb['diff_ci'][0]:+.2f} to {pb['diff_ci'][1]:+.2f})",
-                     f"{p3['diff']:+.2f} ({p3['diff_ci'][0]:+.2f} to {p3['diff_ci'][1]:+.2f})", f"{c1['mean']:.4f}",
-                     f"{c3['diff']:+.4f} ({c3['diff_ci'][0]:+.4f} to {c3['diff_ci'][1]:+.4f})"])
+        rows.append([nm, int(m.sum()), f"{p1['mean']:.2f}", verdict(pb['diff_ci']) + f"{pb['diff']:+.2f} ({pb['diff_ci'][0]:+.2f} to {pb['diff_ci'][1]:+.2f})",
+                     verdict(p3['diff_ci']) + f"{p3['diff']:+.2f} ({p3['diff_ci'][0]:+.2f} to {p3['diff_ci'][1]:+.2f})", f"{c1['mean']:.4f}",
+                     verdict(c3['diff_ci']) + f"{c3['diff']:+.4f} ({c3['diff_ci'][0]:+.4f} to {c3['diff_ci'][1]:+.4f})"])
     md(["Slice", "Board states", "Arm 1 MSE", "Arm 1b change", "Arm 3a change", "Arm 1 cross-entropy", "Arm 3a change"], rows)
 
     # ================= detail: policy =================

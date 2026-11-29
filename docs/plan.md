@@ -113,6 +113,12 @@ The released value head sees only the mean of the 64 square vectors ([architectu
 - Train it both ways, on game results and towards the deep value, and compare with arms 3a and 3b. Watch held-out loss closely: the head is four times larger and game results are noisy.
 - The checkpoint has an extra layer, so it needs a small subclass of the model to load. It is still one model and one forward pass, and the policy is unchanged.
 
+Done on 28 November 2026, with an added arm 3d (a retrained copy of the last blocks, used for the value only). Neither beat arm 3b: see [results.md](results.md).
+
+### 6c. Tree sizes and the value's history
+
+Done on 29 November 2026 ([results.md](results.md)): a tree of about 8 evaluations has the full tree's stability, and averaging the head's value with its value one ply before removes the zig-zag at one evaluation without adding accuracy. From here on every result is reported with its evaluations per board state.
+
 ### 7. Whole-model fine-tune, arm 5, only if earned
 
 Do this if head-only training cannot reach the stability bar, or if step 1 shows the policy has drifted on recent games.
