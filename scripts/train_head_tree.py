@@ -15,7 +15,7 @@ import numpy as np
 import sys
 
 from finetune import CACHE, CHECKPOINTS, ROOT
-from finetune.data import load_table
+from finetune.data import load_table, read_games, read_labels
 from finetune.measures import softmax
 from finetune.model import save_checkpoint
 from finetune.train import train_head
@@ -28,9 +28,9 @@ LONG = dict(max_epochs=400, patience=10)          # 90,000 training rows: an epo
 def soft_targets(table: dict, name: str, states: int | None = None) -> np.ndarray:
     """(N, 3) deep-value targets ordered (loss, draw, win) for the mover; NaN rows have no label.
     `states` keeps only the labels of the first that many board states in the labeller's order."""
-    path = CACHE / "deep_labels" / f"{name}.jsonl"
     soft = np.full((len(table["ply"]), 3), np.nan, np.float32)
-    if not path.exists():
+    labels = read_labels(name)
+    if not labels:
         return soft
     row = {(i, t): n for n, (i, t) in enumerate(zip(table["ids"][table["game"]].tolist(), table["ply"].tolist()))}
     gap = 0.0
@@ -38,8 +38,9 @@ def soft_targets(table: dict, name: str, states: int | None = None) -> np.ndarra
     keep = None
     if states is not None:
         from label_deep import picked
-        keep = {(str(table["ids"][g]), t) for g, plies in picked(table, states) for t in plies}
-    for r in map(json.loads, open(path)):
+        games = read_games(CACHE / "games_2026-09.jsonl")
+        keep = {(games[g]["id"], t) for g, plies in picked(games, states) for t in plies}
+    for r in labels.values():
         if keep is not None and (r["game"], r["ply"]) not in keep:
             continue
         n = row[(r["game"], r["ply"])]

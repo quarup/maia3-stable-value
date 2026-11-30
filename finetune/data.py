@@ -253,6 +253,26 @@ def read_games(path) -> list[dict]:
     return [json.loads(line) for line in open(path)]
 
 
+def label_files(name: str) -> list[Path]:
+    """The files of one set of deep-value labels: <name>.jsonl and the parts written elsewhere (<name>.part-*.jsonl)."""
+    d = CACHE / "deep_labels"
+    return [p for p in [d / f"{name}.jsonl"] + sorted(d.glob(f"{name}.part-*.jsonl")) if p.exists()]
+
+
+def read_labels(name: str) -> dict[tuple[str, int], dict]:
+    """(game id, ply) -> the label row of scripts/label_deep.py, over every file of the set. A line cut short
+    by an interrupted write is skipped."""
+    out = {}
+    for path in label_files(name):
+        for line in open(path):
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            out[(r["game"], r["ply"])] = r
+    return out
+
+
 def table_path(name: str, model: str) -> Path:
     return CACHE / f"{name}_{model.replace('maia3-', '')}.npz"
 

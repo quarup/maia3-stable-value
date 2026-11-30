@@ -21,7 +21,7 @@ import json
 import sys
 
 from finetune import CACHE, DEEP, OCT_SAMPLE, ROOT
-from finetune.data import build_table, read_games, save_table
+from finetune.data import build_table, plies_train, read_games, read_labels, save_table
 from finetune.model import load_maia
 
 sys.path.insert(0, str(DEEP / "evals"))
@@ -33,10 +33,13 @@ def whole_games(games: list[dict], per_bin: int = 25) -> list[dict]:
     return [g for b in range(8) for g in games[b * per:b * per + per_bin]]
 
 
-def labelled_games() -> list[dict]:
-    """The September games that have deep-value labels (scripts/label_deep.py), in file order."""
-    ids = {json.loads(l)["game"] for l in open(CACHE / "deep_labels" / "eps0.05.jsonl")}
-    return [g for g in read_games(CACHE / "games_2026-09.jsonl") if g["id"] in ids]
+def labelled_games(labels: str = "eps0.05") -> list[dict]:
+    """The September games whose training board states all have a deep-value label of the set `labels`
+    (scripts/label_deep.py), in file order."""
+    have = set(read_labels(labels))
+    ids = {g for g, _ in have}
+    return [g for g in read_games(CACHE / "games_2026-09.jsonl")
+            if g["id"] in ids and all((g["id"], t) in have for t, _ in plies_train(g))]
 
 
 SPECS = {
