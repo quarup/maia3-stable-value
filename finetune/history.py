@@ -171,7 +171,7 @@ class HistoryMaia:
 
     def __init__(self, maia, state: dict):
         self.maia, self.head = maia, from_state(state)
-        assert self.head.d_feat == 0, "only values-only history heads (6s-*)"
+        assert self.head.d_feat == 0, "only history heads that read values alone (history1-*, history8-*, not history8-features-*)"
         self.name, self.device = maia.name, maia.device
         self.base: dict[tuple, object] = {}
 

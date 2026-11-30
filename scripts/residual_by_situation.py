@@ -1,7 +1,7 @@
 """Where does a one-evaluation head differ from the deep value? The gap (deep value minus head, for the mover) by
 simple facts about the board state, on the labelled September board states held out for validation and training alike.
 
-    python scripts/residual_by_situation.py [--head 3b]
+    python scripts/residual_by_situation.py [--head head-tree]
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from finetune.model import head_module
 
 sys.path.insert(0, str(ROOT / "scripts"))
 from label_deep import picked  # noqa: E402
-from train_3c import read_soft  # noqa: E402
+from train_squares import read_soft  # noqa: E402
 
 VAL = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
 
@@ -58,7 +58,7 @@ def facts(game: dict, ply: int) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--head", default="3b")
+    ap.add_argument("--head", default="head-tree")
     ap.add_argument("--states", type=int, default=30000)
     a = ap.parse_args()
     table = load_table("train")

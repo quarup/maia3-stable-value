@@ -24,7 +24,7 @@ SCALE = {
 }
 
 LEGEND = ("Cell colours run in a gradient from green (at the ideal) through yellow to red (far from it), on one fixed "
-          "scale per column (`finetune/report.py`). On changes from arm 1: green is better and red is worse with the 95% "
+          "scale per column (`finetune/report.py`). On changes from `released`: green is better and red is worse with the 95% "
           "interval clear of zero; no colour means no clear change. The colours show in the VS Code preview, not on GitHub.")
 
 _MARK = re.compile(r"^@@(.*?)@@")

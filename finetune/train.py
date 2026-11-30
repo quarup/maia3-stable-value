@@ -59,7 +59,7 @@ def train_head(table: dict, model: str = "maia3-5m", *, layers: str = "both", dr
 
     layers     "both" trains fc_value_hid and fc_value; "last" trains fc_value only
     drop_late  leave out of training the board states after a player was under 30 seconds
-    soft       (N, 3) deep-value targets, (loss, draw, win) for the mover, NaN where a row has none (arm 3b).
+    soft       (N, 3) deep-value targets, (loss, draw, win) for the mover, NaN where a row has none (`head-tree`).
                Training and validation then use only the rows that have one.
     mix        with `soft`: the weight of the game result in the loss, (1 - mix) * CE(soft) + mix * CE(result)
     rows       train (and validate) only on these rows

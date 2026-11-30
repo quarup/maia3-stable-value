@@ -73,7 +73,7 @@ So no transformer block belongs to one head. The policy reads all 64 square vect
 
 - **Head-only fine-tuning** trains the two linear layers of the value head (66,563 weights in 5M) and freezes everything else. The saved file is a complete checkpoint: the released weights with those two layers replaced. One forward pass still gives both policy and value, and the policy is bit-for-bit the released one.
 - **Its limit:** the head can only re-read the averaged vector the shared body already produces. If stability needs information the body does not put there, head-only training cannot find it.
-- **Whole-model fine-tuning** (arm 5 in the plan) also updates the shared body. Then the policy changes too, because it reads the same body, so both losses must be trained together and the policy measured.
+- **Whole-model fine-tuning** (the `all-*` arms in the plan) also updates the shared body. Then the policy changes too, because it reads the same body, so both losses must be trained together and the policy measured.
 - **The post-average norm** is shared by the value and think-time heads. Leave it frozen in head-only training, or accept that the think-time output changes.
 
 ## Legal moves

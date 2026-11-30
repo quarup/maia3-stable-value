@@ -2,7 +2,7 @@
 
 Stability on the 60 whole games and accuracy on the 10,000 main-run board states come from rows already stored by
 maia3-deep-value (each row holds the value at every eps); the one-move step needs scripts/run_step_sizes.sh.
-Arm 3b (the distilled head, one evaluation) is added for comparison where its values exist.
+`head-tree` (the distilled head, one evaluation) is added for comparison where its values exist.
 
     python scripts/tree_sizes.py            -> results/step6c-tree-sizes.md
 """
@@ -13,7 +13,7 @@ import sys
 
 import numpy as np
 
-from finetune import DEEP, ROOT
+from finetune import DEEP, ROOT, TREE
 from finetune.data import load_table
 from finetune.measures import paired, stability_table, value, value_losses, white_wdl
 
@@ -29,18 +29,18 @@ def main():
     games, main_run = rows_of(DEEP / "evals/results/games-5m"), rows_of(DEEP / "evals/results/main-5m")
     nodes = {e: np.mean([r["eps_nodes"][e] for r in main_run.values()]) for e in SIZES}
     nodes["0.002"] = np.mean([r["nodes"] for r in main_run.values()])
-    name = lambda e: f"Tree, eps {e} (about {nodes[e]:.0f} evaluations)"
+    name = lambda e: f"`tree-{TREE[e]}`: eps {e}, about {nodes[e]:.0f} evaluations"
     pick = {"head": lambda r: r["zero_hop"], "one": lambda r: r["one_hop"], "0.002": lambda r: r["deep"],
             **{e: (lambda r, e=e: r["eps"][e]) for e in SIZES}}
-    label = {"head": "1. Released head (1 evaluation)", "one": "One step ahead (1 evaluation per legal move)",
-             **{e: name(e) for e in SIZES}, "0.002": name("0.002") + ", arm 2"}
+    label = {"head": "`released`: 1 evaluation", "one": "One step ahead (1 evaluation per legal move)",
+             **{e: name(e) for e in SIZES}, "0.002": name("0.002")}
     order = ["head", "one"] + SIZES + ["0.002"]
     val3 = lambda w: w[0] + 0.5 * w[1]
 
     say("# Step 6c: how small can the tree be?")
     say()
     say("The deep value of the released 5M model at every tree size, on October 2026 games. `eps` is the share of "
-        "probability the tree may leave unexplored: larger means a smaller tree. Arm 3b is the distilled head.")
+        "probability the tree may leave unexplored: larger means a smaller tree. Tree arms are named by their inference cost per position; `head-tree` is the distilled head.")
     say()
     say(LEGEND)
     say()
@@ -51,24 +51,24 @@ def main():
     v = {k: np.array([val3(pick[k](games[q])) for q in keys]) for k in order}
     whole = load_table("oct_whole")
     try:
-        arm = C.Arms("3b")
+        arm = C.Arms("head-tree")
         w3b = dict(zip(zip(whole["ids"][whole["game"]].tolist(), whole["ply"].tolist()), value(arm.tuned(whole))))
-        v["3b"] = np.array([w3b[q] for q in keys])
-        label["3b"] = "3b. Distilled head (1 evaluation)"
+        v["head-tree"] = np.array([w3b[q] for q in keys])
+        label["head-tree"] = "`head-tree`: 1 evaluation"
     except Exception as e:                                                # the comparison row is optional
-        print("no 3b row:", e)
+        print("no head-tree row:", e)
     say(f"## Stability on {len(set(gid))} whole games (change of the value over the move played)")
     say()
     rows = []
-    for k in (["head", "3b"] if "3b" in v else ["head"]) + order[1:]:
+    for k in (["head", "head-tree"] if "head-tree" in v else ["head"]) + order[1:]:
         s = stability_table(v[k], gid, ply)["all"]
         rows.append([label[k], s["n"], C.pm(s, "sd"), C.pm(s, "corr", 2, True), C.pm(s, "share5", 0), C.pm(s, "drop", 1, True)])
-    md(["Estimate", "Moves", "Change per move, sd", "Correlation of successive changes", "Changes of 5 points or more (%)", "Mean mover drop"], rows)
+    md(["Arm", "Moves", "Change per move, sd", "Correlation of successive changes", "Changes of 5 points or more (%)", "Mean mover drop"], rows)
 
     # ---- one-move step
     step = {"0.01": rows_of(ROOT / "evals/results/step-5m")}
     for e in SIZES:
-        f = ROOT / f"evals/results/step-5m-eps{e}"
+        f = ROOT / f"evals/results/step-5m-tree-{TREE[e]}"
         if f.exists():
             step[e] = rows_of(f)
     sk = sorted(k for k in step["0.01"] if len(step["0.01"][k]["p"]) > 1 and all(k in s for s in step.values()))
@@ -78,15 +78,15 @@ def main():
     say("Each tree size is compared with itself: the same eps before and after the move.")
     say()
     rows = [[label["head"]] + step_cells(np.array([avg(step["0.01"][q], "v1") - step["0.01"][q]["head"] for q in sk]) * 100)]
-    f3 = ROOT / "evals/results/step-5m-3b"
+    f3 = ROOT / "evals/results/step-5m-head-tree"
     if f3.exists():
         s3 = rows_of(f3)
         if all(q in s3 for q in sk):
-            rows.append(["3b. Distilled head (1 evaluation)"] + step_cells(np.array([avg(s3[q], "v1") - s3[q]["head"] for q in sk]) * 100))
+            rows.append(["`head-tree`: 1 evaluation"] + step_cells(np.array([avg(s3[q], "v1") - s3[q]["head"] for q in sk]) * 100))
     for e in SIZES:
         if e in step:
             rows.append([label[e]] + step_cells(np.array([avg(step[e][q], "vd") - step[e][q]["deep"] for q in sk]) * 100))
-    md(["Estimate", "10th percentile", "Median", "90th percentile", "Width, 10th to 90th", "Mean", "Mean absolute",
+    md(["Arm", "10th percentile", "Median", "90th percentile", "Width, 10th to 90th", "Mean", "Mean absolute",
         "5 points or more either way", "10 points or more"], rows)
 
     # ---- accuracy on the main run
@@ -115,13 +115,13 @@ def main():
     om = load_table("oct_main")
     at = dict(zip(zip(om["ids"][om["game"]].tolist(), om["ply"].tolist()), range(len(om["ply"]))))
     if all(q in at for q in mk):
-        w3 = C.Arms("3b").tuned(om)[[at[q] for q in mk]]
+        w3 = C.Arms("head-tree").tuned(om)[[at[q] for q in mk]]
         se, ce = value_losses(w3, res)
         a, b = paired(se * 1000, se1 * 1000, mg), paired(ce, ce1, mg)
-        rows.insert(1, ["3b. Distilled head (1 evaluation)", verdict(a["diff_ci"]) + f"{a['diff']:+.2f} ({a['diff_ci'][0]:+.2f} to {a['diff_ci'][1]:+.2f})",
+        rows.insert(1, ["`head-tree`: 1 evaluation", verdict(a["diff_ci"]) + f"{a['diff']:+.2f} ({a['diff_ci'][0]:+.2f} to {a['diff_ci'][1]:+.2f})",
                         verdict(b["diff_ci"]) + f"{b['diff']:+.4f} ({b['diff_ci'][0]:+.4f} to {b['diff_ci'][1]:+.4f})",
                         f"{np.abs(value(w3) - full).mean() * 100:.2f}", f"{(sign * (value(w3) - res))[late].mean() * 100:+.1f}"])
-    md(["Estimate", "MSE ×1000", "Cross-entropy", "Distance to the full tree", "Mover bias from ply 60 on"], rows)
+    md(["Arm", "MSE ×1000", "Cross-entropy", "Distance to the full tree", "Mover bias from ply 60 on"], rows)
     (ROOT / "results/step6c-tree-sizes.md").write_text("\n".join(C.OUT) + "\n")
 
 

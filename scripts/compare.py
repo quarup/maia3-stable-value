@@ -1,11 +1,12 @@
-"""Step 5: arms 1, 1b, 2, 3a and 4 on the three measures. Prints markdown and writes results/step5.md.
+"""Step 5: `released`, `offset`, `tree-370`, `head-results` and `tree-370-of-head-results` on the three measures.
+Prints markdown and writes results/step5-head-results.md.
 
 Reads   data/cache/*.npz                                   the tables of scripts/build_tables.py (released 5M)
-        checkpoints/maia3-5m-value-3a.pt                   the fine-tuned head (arm 3a)
-        ../maia3-deep-value/evals/results/{main,games}-5m  the deep value on the released 5M (arm 2)
-        evals/results/{main,games}-5m-3a                   the deep value with the fine-tuned head (arm 4)
+        checkpoints/maia3-5m-value-head-results.pt         the fine-tuned head (head-results)
+        ../maia3-deep-value/evals/results/{main,games}-5m  the deep value on the released 5M (tree-370)
+        evals/results/{main,games}-5m-head-results         the deep value with the fine-tuned head (tree-370-of-head-results)
 
-    python scripts/compare.py [--head 3a]
+    python scripts/compare.py
 """
 
 from __future__ import annotations
@@ -70,13 +71,13 @@ class Arms:
         return white_wdl(z, t["white_to_move"])
 
     def fit(self, t, mask):
-        """Arm 1b: the piece-count offset, fitted against results on the rows in `mask`."""
+        """`offset`: the piece-count offset, fitted against results on the rows in `mask`."""
         mv = softmax(t["vlogits"])
         mv = mv[:, 2] + 0.5 * mv[:, 1]
         self.w = fit_offset(mv[mask], t["pieces"][mask], t["label"][mask] / 2)
 
     def offset_value(self, t):
-        """White's value under arm 1b (a scalar correction: it has no win/draw/loss split)."""
+        """White's value under `offset` (a scalar correction: it has no win/draw/loss split)."""
         mv = softmax(t["vlogits"])
         mv = apply_offset(self.w, mv[:, 2] + 0.5 * mv[:, 1], t["pieces"])
         return np.where(t["white_to_move"], mv, 1 - mv)
@@ -106,17 +107,17 @@ def pm(d: dict, k: str, digits: int = 1, sign: bool = False) -> str:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--head", default="3a")
+    ap.add_argument("--head", default="head-results", help="the checkpoint shown as head-results")
     a = ap.parse_args()
     arms = Arms(a.head)
     whole, main_t, large = load_table("oct_whole"), load_table("oct_main"), load_table("oct_large")
     jun = load_table("jun24_large")
 
-    # ---- arm 1b fit: main-run board states of games that are not among the 200 whole games
+    # ---- the offset's fit: main-run board states of games that are not among the 200 whole games
     ids_main = main_t["ids"][main_t["game"]]
     fit_mask = ~np.isin(ids_main, whole["ids"])
     arms.fit(main_t, fit_mask)
-    say(f"Arm 1b offset fitted on {fit_mask.sum()} board states of {len(set(ids_main[fit_mask]))} October-sample games "
+    say(f"`offset` is fitted on {fit_mask.sum()} positions of {len(set(ids_main[fit_mask]))} October-sample games "
         f"outside the 200 whole games. Its shift of the mover's value at a level position: "
         + ", ".join(f"{n} pieces {float(apply_offset(arms.w, np.array([0.5]), np.array([n]))[0] * 100 - 50):+.1f} points" for n in (32, 26, 20, 14, 8, 4))
         + ".")
@@ -131,7 +132,7 @@ def main():
     # ================= stability =================
     wid = whole["ids"][whole["game"]]
     keys = list(zip(wid, whole["ply"].tolist()))
-    v_whole = {"1": value(arms.released(whole)), "1b": arms.offset_value(whole), "3a": value(arms.tuned(whole))}
+    v_whole = {"released": value(arms.released(whole)), "offset": arms.offset_value(whole), "head-results": value(arms.tuned(whole))}
     ids60 = {g["id"] for g in balanced(read_games(OCT_SAMPLE), 60)}          # the games evals/run_games.py takes
     in60 = np.isin(wid, list(ids60))
     assert len(set(wid[in60])) == 60
@@ -141,13 +142,13 @@ def main():
     deep_games = deep_games if all(k in deep_games for k in k60) else {}
     ft_games = ft_games if all(k in ft_games for k in k60) else {}
     if deep_games:
-        v60["2"] = np.array([val3(deep_games[k]["deep"]) for k in k60])
-        d = np.abs(np.array([val3(deep_games[k]["zero_hop"]) for k in k60]) - v60["1"]).max()
+        v60["tree-370"] = np.array([val3(deep_games[k]["deep"]) for k in k60])
+        d = np.abs(np.array([val3(deep_games[k]["zero_hop"]) for k in k60]) - v60["released"]).max()
         say(f"Cross-check: the released head on the {len(set(g for g, _ in k60))} whole games, this pipeline against the "
             f"stored zero-hop of games-5m: largest gap {d * 100:.3f} points (rows are stored to 4 decimals).")
     if ft_games:
-        v60["4"] = np.array([val3(ft_games[k]["deep"]) for k in k60])
-        d = np.abs(np.array([val3(ft_games[k]["zero_hop"]) for k in k60]) - v60["3a"]).max()
+        v60["tree-370-of-head-results"] = np.array([val3(ft_games[k]["deep"]) for k in k60])
+        d = np.abs(np.array([val3(ft_games[k]["zero_hop"]) for k in k60]) - v60["head-results"]).max()
         say(f"Cross-check: the saved checkpoint run through the model (zero-hop of games-5m-{a.head}) against the "
             f"fine-tuned head on cached features: largest gap {d * 100:.3f} points.")
     say()
@@ -161,42 +162,42 @@ def main():
     # the board states both deep runs have scored, so every arm is compared on the same ones
     inmain = np.array([k in deep_main and (not ft_main or k in ft_main) for k in mkeys])
     res_m = result_white(main_t)
-    wm = {"1": arms.released(main_t), "3a": arms.tuned(main_t)}
+    wm = {"released": arms.released(main_t), "head-results": arms.tuned(main_t)}
     if deep_main:
         km = [k for k, m in zip(mkeys, inmain) if m]
-        sub = {"1": wm["1"][inmain], "3a": wm["3a"][inmain], "2": np.array([deep_main[k]["deep"] for k in km])}
+        sub = {"released": wm["released"][inmain], "head-results": wm["head-results"][inmain], "tree-370": np.array([deep_main[k]["deep"] for k in km])}
         common = np.array([k in ft_main for k in km]) if ft_main else None
         g, r = ids_main[inmain], res_m[inmain]
-        se1, ce1 = value_losses(sub["1"], r)
+        se1, ce1 = value_losses(sub["released"], r)
         for k, w in sub.items():
             se, ce = value_losses(w, r)
-            acc[k] = {"mse": paired(se * 1000, se1 * 1000 if k != "1" else None, g),
-                      "ce": paired(ce, ce1 if k != "1" else None, g), "n": len(r)}
-        v1b = arms.offset_value(main_t)[inmain]
-        acc["1b"] = {"mse": paired((v1b - r) ** 2 * 1000, se1 * 1000, g), "n": len(r)}
+            acc[k] = {"mse": paired(se * 1000, se1 * 1000 if k != "released" else None, g),
+                      "ce": paired(ce, ce1 if k != "released" else None, g), "n": len(r)}
+        v_off = arms.offset_value(main_t)[inmain]
+        acc["offset"] = {"mse": paired((v_off - r) ** 2 * 1000, se1 * 1000, g), "n": len(r)}
         if ft_main:
             w4 = np.array([ft_main[k]["deep"] for k, c in zip(km, common) if c])
             se, ce = value_losses(w4, r[common])
-            acc["4"] = {"mse": paired(se * 1000, se1[common] * 1000, g[common]), "ce": paired(ce, ce1[common], g[common]),
+            acc["tree-370-of-head-results"] = {"mse": paired(se * 1000, se1[common] * 1000, g[common]), "ce": paired(ce, ce1[common], g[common]),
                         "n": int(common.sum())}
-            se2, ce2 = value_losses(sub["2"][common], r[common])
-            acc["4v2"] = {"mse": paired(se * 1000, se2 * 1000, g[common]), "ce": paired(ce, ce2, g[common])}
-            d = np.abs(np.array([ft_main[k]["zero_hop"] for k, c in zip(km, common) if c]) - sub["3a"][common]).max()
+            se2, ce2 = value_losses(sub["tree-370"][common], r[common])
+            acc["tree-of-head-vs-tree"] = {"mse": paired(se * 1000, se2 * 1000, g[common]), "ce": paired(ce, ce2, g[common])}
+            d = np.abs(np.array([ft_main[k]["zero_hop"] for k, c in zip(km, common) if c]) - sub["head-results"][common]).max()
             say(f"Cross-check on {int(common.sum())} main-run board states: checkpoint through the model against the head "
                 f"on cached features, largest gap in a probability {d:.1e}.")
-        d = np.abs(np.array([deep_main[k]["zero_hop"] for k in km]) - sub["1"]).max()
+        d = np.abs(np.array([deep_main[k]["zero_hop"] for k in km]) - sub["released"]).max()
         say(f"Cross-check on {len(km)} main-run board states: released head, this pipeline against main-5m zero-hop, "
             f"largest gap in a probability {d:.1e}.")
         say()
     # the large October set: 20,000 games, 8 board states each (one-evaluation arms only)
     lg, res_l = large["game"], result_white(large)
-    wl = {"1": arms.released(large), "3a": arms.tuned(large)}
-    se1, ce1 = value_losses(wl["1"], res_l)
-    se3, ce3 = value_losses(wl["3a"], res_l)
-    v1b = arms.offset_value(large)
-    big = {"1": {"mse": paired(se1 * 1000, None, lg), "ce": paired(ce1, None, lg)},
-           "1b": {"mse": paired((v1b - res_l) ** 2 * 1000, se1 * 1000, lg)},
-           "3a": {"mse": paired(se3 * 1000, se1 * 1000, lg), "ce": paired(ce3, ce1, lg)}}
+    wl = {"released": arms.released(large), "head-results": arms.tuned(large)}
+    se1, ce1 = value_losses(wl["released"], res_l)
+    se3, ce3 = value_losses(wl["head-results"], res_l)
+    v_off = arms.offset_value(large)
+    big = {"released": {"mse": paired(se1 * 1000, None, lg), "ce": paired(ce1, None, lg)},
+           "offset": {"mse": paired((v_off - res_l) ** 2 * 1000, se1 * 1000, lg)},
+           "head-results": {"mse": paired(se3 * 1000, se1 * 1000, lg), "ce": paired(ce3, ce1, lg)}}
 
     # ================= policy =================
     def pol(t, m=None):
@@ -209,11 +210,12 @@ def main():
     say()
     say("## Comparison (5M, October 2026 games)")
     say()
-    names = {"1": "1. Value head as released", "1b": "1b. Arm 1 with the piece-count offset", "2": "2. Deep value, released model",
-             "3a": "3a. Value head fine-tuned on game results", "4": "4. Deep value with the 3a head at the leaves"}
-    evals = {"1": "1", "1b": "1", "3a": "1", "2": "about 350", "4": "about 350"}
+    names = {"released": "`released`: the value head as released", "offset": "`offset`: `released` with the piece-count offset",
+             "tree-370": "`tree-370`: the deep value of the released model", "head-results": "`head-results`: the value head trained on game results",
+             "tree-370-of-head-results": "`tree-370-of-head-results`: the deep value with the `head-results` head at its nodes"}
+    evals = {"released": "1", "offset": "1", "head-results": "1", "tree-370": "about 370", "tree-370-of-head-results": "about 370"}
     rows = []
-    for k in ("1", "1b", "2", "3a", "4"):
+    for k in ("released", "offset", "tree-370", "head-results", "tree-370-of-head-results"):
         if k not in stab60:
             continue
         s, l = stab60[k]["all"], stab60[k]["late"]
@@ -221,31 +223,31 @@ def main():
         if am is None:
             mse = ce = "not run"
         else:
-            mse = ("" if k == "1" else verdict(am['mse']['diff_ci'])) + f"{am['mse']['mean']:.1f}" + ("" if k == "1" else f"; {am['mse']['diff']:+.2f} ({am['mse']['diff_ci'][0]:+.2f} to {am['mse']['diff_ci'][1]:+.2f})")
-            ce = "n/a" if "ce" not in am else ("" if k == "1" else verdict(am['ce']['diff_ci'])) + f"{am['ce']['mean']:.4f}" + ("" if k == "1" else f"; {am['ce']['diff']:+.4f} ({am['ce']['diff_ci'][0]:+.4f} to {am['ce']['diff_ci'][1]:+.4f})")
+            mse = ("" if k == "released" else verdict(am['mse']['diff_ci'])) + f"{am['mse']['mean']:.1f}" + ("" if k == "released" else f"; {am['mse']['diff']:+.2f} ({am['mse']['diff_ci'][0]:+.2f} to {am['mse']['diff_ci'][1]:+.2f})")
+            ce = "n/a" if "ce" not in am else ("" if k == "released" else verdict(am['ce']['diff_ci'])) + f"{am['ce']['mean']:.4f}" + ("" if k == "released" else f"; {am['ce']['diff']:+.4f} ({am['ce']['diff_ci'][0]:+.4f} to {am['ce']['diff_ci'][1]:+.4f})")
         if k in big:
             b = big[k]["mse"]
-            bm = ("" if k == "1" else verdict(b['diff_ci'])) + f"{b['mean']:.2f}" + ("" if k == "1" else f"; {b['diff']:+.2f} ({b['diff_ci'][0]:+.2f} to {b['diff_ci'][1]:+.2f})")
+            bm = ("" if k == "released" else verdict(b['diff_ci'])) + f"{b['mean']:.2f}" + ("" if k == "released" else f"; {b['diff']:+.2f} ({b['diff_ci'][0]:+.2f} to {b['diff_ci'][1]:+.2f})")
         else:
             bm = "not scored"
         rows.append([names[k], evals[k], dot(s['sd'], "sd") + f"{s['sd']:.1f}", dot(s['corr'], "corr") + f"{s['corr']:+.2f}",
                      dot(s['share5'], "share5") + f"{s['share5']:.0f}%",
                      dot(stab60[k]['early']['drop'], "drop") + f"{stab60[k]['early']['drop']:+.1f}", dot(l['drop'], "drop") + f"{l['drop']:+.1f}", mse, ce, bm,
                      f"{p_oct[0]['mean']:.1f}%", f"{p_oct[1]['mean']:.3f}"])
-    md(["Arm", "Model evaluations", "Change per move, sd (points)", "Correlation of successive changes",
+    md(["Arm", "Inference cost per position", "Change per move, sd (points)", "Correlation of successive changes",
         "Changes of 5 points or more", "Mean mover drop, ply under 60", "Mean mover drop, ply 60 on",
-        "Value MSE ×1000; change from arm 1 (95%)", "Value cross-entropy; change from arm 1 (95%)",
-        "Value MSE ×1000 on 20,000 games; change from arm 1", "Policy top-1", "Policy loss"], rows)
+        "Value MSE ×1000; change from `released` (95%)", "Value cross-entropy; change from `released` (95%)",
+        "Value MSE ×1000 on 20,000 games; change from `released`", "Policy top-1", "Policy loss"], rows)
     n60 = len(set(g for g, _ in k60))
     say(f"Stability columns: every board state of {n60} whole games ({in60.sum()} board states). Value MSE and cross-entropy: "
-        f"the main run, {acc['1']['n'] if acc else 0} board states of {len(set(ids_main[inmain]))} games, the same for every arm"
+        f"the main run, {acc['released']['n'] if acc else 0} board states of {len(set(ids_main[inmain]))} games, the same for every arm"
         f". The 20,000-game column: {len(res_l)} board states of "
         f"games outside the 2,400-game sample. Policy: the same {len(res_l)} board states; every arm uses the released policy, "
         f"so the two policy columns are one measurement. Intervals resample whole games.")
     say()
-    if "4v2" in acc:
-        d = acc["4v2"]
-        say(f"Arm 4 against arm 2 on the same board states: MSE ×1000 {d['mse']['diff']:+.2f} ({d['mse']['diff_ci'][0]:+.2f} to "
+    if "tree-of-head-vs-tree" in acc:
+        d = acc["tree-of-head-vs-tree"]
+        say(f"`tree-370-of-head-results` against `tree-370` on the same board states: MSE ×1000 {d['mse']['diff']:+.2f} ({d['mse']['diff_ci'][0]:+.2f} to "
             f"{d['mse']['diff_ci'][1]:+.2f}), cross-entropy {d['ce']['diff']:+.4f} ({d['ce']['diff_ci'][0]:+.4f} to {d['ce']['diff_ci'][1]:+.4f}).")
         say()
 
@@ -254,7 +256,7 @@ def main():
         say(f"## {title}")
         say()
         rows = []
-        for k in ("1", "1b", "2", "3a", "4"):
+        for k in ("released", "offset", "tree-370", "head-results", "tree-370-of-head-results"):
             if k not in stab:
                 continue
             for part, label in (("early", "ply under 60"), ("late", "ply 60 on"), ("all", "all")):
@@ -276,34 +278,34 @@ def main():
         if both:
             def avg(r, kid):
                 return np.dot(r["p"], kid) / sum(r["p"])
-            def off(v, pieces):                                  # arm 1b on values given for the mover of that board state
+            def off(v, pieces):                                  # the offset on values given for the mover of that board state
                 return apply_offset(arms.w, np.atleast_1d(np.asarray(v, float)), np.atleast_1d(pieces))
-            steps = {"1": [avg(step_a[k], step_a[k]["v1"]) - step_a[k]["head"] for k in both],
+            steps = {"released": [avg(step_a[k], step_a[k]["v1"]) - step_a[k]["head"] for k in both],
                      # after a move the opponent is to move: the offset applies to the opponent's value
-                     "1b": [avg(step_a[k], 1 - off(1 - np.array(step_a[k]["v1"]), step_a[k]["kid_pieces"]))
+                     "offset": [avg(step_a[k], 1 - off(1 - np.array(step_a[k]["v1"]), step_a[k]["kid_pieces"]))
                             - off(step_a[k]["head"], step_a[k]["pieces"])[0] for k in both],
-                     "2": [avg(step_a[k], step_a[k]["vd"]) - step_a[k]["deep"] for k in both],
-                     "3a": [avg(step_b[k], step_b[k]["v1"]) - step_b[k]["head"] for k in both],
-                     "4": [avg(step_b[k], step_b[k]["vd"]) - step_b[k]["deep"] for k in both]}
+                     "tree-370": [avg(step_a[k], step_a[k]["vd"]) - step_a[k]["deep"] for k in both],
+                     "head-results": [avg(step_b[k], step_b[k]["v1"]) - step_b[k]["head"] for k in both],
+                     "tree-370-of-head-results": [avg(step_b[k], step_b[k]["vd"]) - step_b[k]["deep"] for k in both]}
             bply = np.array([k[1] for k in both])
             rows = []
             for label, m in (("all", bply >= 0), ("ply under 60", bply < 60), ("ply 60 on", bply >= 60)):
-                for k in ("1", "1b", "2", "3a", "4"):
+                for k in ("released", "offset", "tree-370", "head-results", "tree-370-of-head-results"):
                     x = np.array(steps[k])[m] * 100
                     lo, mid, hi = np.percentile(x, [10, 50, 90])
                     rows.append([names[k], label, int(m.sum())] + step_cells(x))
             say(f"All five arms, on {len(both)} board states from as many games (those of `evals/tail_deep.py` in "
-                f"maia3-deep-value; `scripts/one_move_step.py`). Every legal move is valued afresh: by the head for arms 1, "
-                f"1b and 3a, by a tree of its own for arms 2 and 4 (eps 0.01, for the board state and for each move).")
+                f"maia3-deep-value; `scripts/one_move_step.py`). Every legal move is valued afresh: by the head for `released`, "
+                f"`offset` and `head-results`, by a tree of its own for the two tree arms (eps 0.01, about 75 evaluations, for the board state and for each move).")
             say()
             md(["Arm", "Slice", "Board states", "10th percentile", "Median", "90th percentile", "Width, 10th to 90th", "Mean",
                 "Mean absolute", "5 points or more either way", "10 points or more"], rows)
-        say("The one-evaluation arms 1 and 3a on the main run's board states (the stored one-hop minus zero-hop):")
+        say("`released` and `head-results` on the main run's board states (the stored one-hop minus zero-hop):")
         say()
         skeys = [k for k in mkeys if k in deep_main and k in ft_main]
         sply = np.array([k[1] for k in skeys])
         rows = []
-        for k, src in (("1", deep_main), ("3a", ft_main)):
+        for k, src in (("released", deep_main), ("head-results", ft_main)):
             step = np.array([(val3(src[q]["one_hop"]) - val3(src[q]["zero_hop"])) * (1 if src[q]["white_to_move"] else -1)
                              for q in skeys]) * 100
             for label, m in (("all", sply >= 0), ("ply under 60", sply < 60), ("ply 60 on", sply >= 60)):
@@ -329,33 +331,33 @@ def main():
                 row.append(dot(p['mean'], "bias") + f"{p['mean']:+.1f} ({p['ci'][0]:+.1f} to {p['ci'][1]:+.1f})")
             out.append(row)
         return out
-    vals = {"1": value(wl["1"]), "1b": v1b, "3a": value(wl["3a"])}
+    vals = {"released": value(wl["released"]), "offset": v_off, "head-results": value(wl["head-results"])}
     say(f"Large October set ({len(res_l)} board states of 20,000 games):")
     say()
     md(["Slice", "Board states"] + [names[k] for k in vals], bias_rows(large, vals, lg))
     if deep_main:
         sub_t = {k: v[inmain] for k, v in main_t.items() if k != "ids"}
-        vals = {"1": value(sub["1"]), "1b": arms.offset_value(main_t)[inmain], "2": value(sub["2"]), "3a": value(sub["3a"])}
+        vals = {"released": value(sub["released"]), "offset": arms.offset_value(main_t)[inmain], "tree-370": value(sub["tree-370"]), "head-results": value(sub["head-results"])}
         if ft_main and common.all():
-            vals["4"] = value(w4)
+            vals["tree-370-of-head-results"] = value(w4)
         say(f"Main run ({len(km)} board states of {len(set(ids_main[inmain]))} games):")
         say()
         md(["Slice", "Board states"] + [names[k] for k in vals], bias_rows(sub_t, vals, sub_t["game"]))
 
     # ================= detail: accuracy by stage on the large set =================
-    say("## Value accuracy by stage, large October set (MSE ×1000; change from arm 1 with 95% interval)")
+    say("## Value accuracy by stage, large October set (MSE ×1000; change from `released` with 95% interval)")
     say()
     rows = []
     for nm, m in [("All", np.ones(len(res_l), bool)), ("Ply under 60, not late", (large["ply"] < 60) & ~large["late"]),
                   ("Ply 60 on, not late", (large["ply"] >= 60) & ~large["late"]), ("Late (a player has been under 30 s)", large["late"])]:
         p1 = paired(se1[m] * 1000, None, lg[m])
-        pb = paired((v1b[m] - res_l[m]) ** 2 * 1000, se1[m] * 1000, lg[m])
+        pb = paired((v_off[m] - res_l[m]) ** 2 * 1000, se1[m] * 1000, lg[m])
         p3 = paired(se3[m] * 1000, se1[m] * 1000, lg[m])
         c1, c3 = paired(ce1[m], None, lg[m]), paired(ce3[m], ce1[m], lg[m])
         rows.append([nm, int(m.sum()), f"{p1['mean']:.2f}", verdict(pb['diff_ci']) + f"{pb['diff']:+.2f} ({pb['diff_ci'][0]:+.2f} to {pb['diff_ci'][1]:+.2f})",
                      verdict(p3['diff_ci']) + f"{p3['diff']:+.2f} ({p3['diff_ci'][0]:+.2f} to {p3['diff_ci'][1]:+.2f})", f"{c1['mean']:.4f}",
                      verdict(c3['diff_ci']) + f"{c3['diff']:+.4f} ({c3['diff_ci'][0]:+.4f} to {c3['diff_ci'][1]:+.4f})"])
-    md(["Slice", "Board states", "Arm 1 MSE", "Arm 1b change", "Arm 3a change", "Arm 1 cross-entropy", "Arm 3a change"], rows)
+    md(["Slice", "Board states", "`released` MSE", "`offset` change", "`head-results` change", "`released` cross-entropy", "`head-results` change"], rows)
 
     # ================= detail: policy =================
     say("## Policy of the released 5M model (used by every arm), 20,000 games per month, 8 board states per game from ply 8")
@@ -371,7 +373,7 @@ def main():
     md(["Slice", "Top-1, June 2024", "Top-1, October 2026", "Policy loss, June 2024", "Policy loss, October 2026"], rows)
 
     (ROOT / "results").mkdir(exist_ok=True)
-    (ROOT / "results" / f"step5-{a.head}.md").write_text("\n".join(OUT) + "\n")
+    (ROOT / "results" / "step5-head-results.md").write_text("\n".join(OUT) + "\n")
 
 
 if __name__ == "__main__":

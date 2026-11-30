@@ -24,21 +24,25 @@ The result must be **one model**: a single checkpoint whose policy head and valu
 
 All on the same checkpoint (5M first), scored on the October 2026 games of `maia3-deep-value`.
 
-| Arm | Estimate | Model evaluations | Policy |
+| Arm | Estimate | Inference cost per position | Policy |
 | --- | --- | --- | --- |
-| 1 | Value head as released | 1 | released |
-| 1b | Arm 1 with the fitted piece-count offset | 1 | released |
-| 2 | Deep value, released model | about 390 | released |
-| 3a | Value head fine-tuned on game results | 1 | released |
-| 3b | Value head fine-tuned towards the deep value | 1 | released |
-| 3c | Released value head plus a correction that reads all 64 squares (step 6b) | 1 | released |
-| 4 | Deep value with the fine-tuned head of arm 3a at the leaves | about 390 | released |
-| 5 | Whole model fine-tuned on both losses (step 7) | 1 | fine-tuned |
-| 6 | A history head: the value also sees its own value at earlier plies (step 7) | 1 | released |
+| `released` | Value head as released | 1 | released |
+| `offset` | `released` with the fitted piece-count offset | 1 | released |
+| `tree-370` | Deep value, released model | about 370 | released |
+| `head-results` | Value head fine-tuned on game results | 1 | released |
+| `head-tree` | Value head fine-tuned towards the deep value | 1 | released |
+| `squares-tree` | Released value head plus a correction that reads all 64 squares (step 6b) | 1 | released |
+| `tower2-tree`, `tower4-tree` | A retrained copy of the last 2 or 4 blocks, used for the value only (step 6b) | 1 | released |
+| `tree-370-of-head-results` | Deep value with the fine-tuned head of `head-results` at its nodes | about 370 | released |
+| `all-tree`, `all-results` | Whole model fine-tuned on both losses (step 7) | 1 | fine-tuned |
+| `history1-tree` and the other `history*` arms | A history head: the value also sees its own value at earlier plies (step 7) | 1 | released |
+| `tree-<n>`, `tree-<n>+history1` | The deep value at about n evaluations, plain or with `history1-tree` at its nodes (steps 6c, 7c) | about n | released |
 
-Arm 3b is the one most likely to meet the goal: it trains the head on the tree's stable output, and its targets are far less noisy than game results, so it should need far fewer board states.
+A name reads: what is trained, then what it is trained towards (`-tree`: the labels of `tree-15`; `-results`: how the game ended). The full table, with weights and training positions, is in [results.md](results.md).
 
-Prediction to test: arm 3a lands near arm 1b on stability and within 0.3 (MSE ×1000) of arm 1 on accuracy, and arm 4 is indistinguishable from arm 2.
+`head-tree` is the one most likely to meet the goal: it trains the head on the tree's stable output, and its targets are far less noisy than game results, so it should need far fewer board states.
+
+Prediction to test: `head-results` lands near `offset` on stability and within 0.3 (MSE ×1000) of `released` on accuracy, and `tree-370-of-head-results` is indistinguishable from `tree-370`.
 
 ## The three measures
 
@@ -61,7 +65,7 @@ Every deep-value number in `maia3-deep-value` is for the 79M model. Rerun for 5M
 
 - the main accuracy run (`evals/run_eval.py main-5m --model maia3-5m --device mps --games 2000 --eps 0.002`), about 45 minutes at 1,450 evaluations a second;
 - the whole-game run (`evals/run_games.py games-5m --model maia3-5m --device mps --games 60 --eps 0.002`);
-- arm 1b: refit `analysis/piece_count_offset.py` on the 5M results;
+- `offset`: refit `analysis/piece_count_offset.py` on the 5M results;
 - the policy baseline on a large sample (20,000 games or more per month, from a month in the training period and from October 2026), to settle whether there is any drift worth chasing.
 
 The first argument of the two eval scripts names the results folder under `evals/results/`; use new names so the stored 79M runs are not overwritten.
@@ -76,7 +80,7 @@ Stream Lichess months with the code of `maia3-deep-value/evals/fetch_games.py` (
 - Store per board state: the encoded input or the cached features, both ratings, the result for the mover, the move played, ply, pieces on the board, and whether it is late.
 - Size to start: 200,000 games, 800,000 board states. At 1,450 a second that is about 10 minutes of forward passes for 5M.
 
-### 3. Head-only training, arm 3a
+### 3. Head-only training, `head-results`
 
 The value head is `fc_value(relu(fc_value_hid(last_ln(x.mean(dim=1)))))` in `maia3/models.py`. For 5M both linear layers are 256 wide, 66,563 parameters in all. The whole layout is in [architecture.md](architecture.md). Keep `last_ln` frozen: the think-time head shares it.
 
@@ -93,38 +97,38 @@ The value head is `fc_value(relu(fc_value_hid(last_ln(x.mean(dim=1)))))` in `mai
 - **Policy untouched:** for head-only arms, the saved checkpoint's policy output must equal the released model's exactly.
 - **No leak:** no game id on both sides of the split.
 
-### 5. Evaluate arms 3a and 4
+### 5. Evaluate `head-results` and `tree-370-of-head-results`
 
-- Arm 3a: all three measures.
-- Arm 4: pass the saved checkpoint to `DeepValue`. The `Maia` wrapper in `deep_value/engine.py` loads checkpoints by name, so this needs a small subclass or a `load_state_dict` on `Maia.model` after construction.
+- `head-results`: all three measures.
+- `tree-370-of-head-results`: pass the saved checkpoint to `DeepValue`. The `Maia` wrapper in `deep_value/engine.py` loads checkpoints by name, so this needs a small subclass or a `load_state_dict` on `Maia.model` after construction.
 
-### 6. Arm 3b, distillation
+### 6. `head-tree`, distillation
 
 - Label board states with the deep value. At `eps` 0.05 (16 evaluations) the deep value is already within 1.4 points of the full tree on average; 100,000 board states cost 1.6 million evaluations, about 20 minutes for 5M.
 - Train the head on these targets (cross-entropy against the tree's win, draw, loss), alone and mixed with game results.
-- Evaluate as arm 3a. If it works, the fine-tuned head can label the next round.
+- Evaluate as `head-results`. If it works, the fine-tuned head can label the next round.
 
-### 6b. Arm 3c, a value head that reads all 64 squares
+### 6b. `squares-tree`, a value head that reads all 64 squares
 
 The released value head sees only the mean of the 64 square vectors ([architecture.md](architecture.md)). With the body frozen, this arm tests whether the squares hold information the mean loses.
 
 - Keep the released value head. Add a second path: linear per square (`d` to 32), flatten to 2,048, linear to 128, ReLU, linear to 3, added to the released head's logits. About 280,000 new weights for 5M.
 - Initialise the last new layer to zero, so training starts from exactly the released model.
 - No feature cache: run the frozen body forward each step (about 2,400 positions a second for 5M, 6 minutes per pass over 800,000 board states).
-- Train it both ways, on game results and towards the deep value, and compare with arms 3a and 3b. Watch held-out loss closely: the head is four times larger and game results are noisy.
+- Train it both ways, on game results and towards the deep value, and compare with `head-results` and `head-tree`. Watch held-out loss closely: the head is four times larger and game results are noisy.
 - The checkpoint has an extra layer, so it needs a small subclass of the model to load. It is still one model and one forward pass, and the policy is unchanged.
 
-Done on 28 November 2026, with an added arm 3d (a retrained copy of the last blocks, used for the value only). Neither beat arm 3b: see [results.md](results.md).
+Done on 28 November 2026, with the added tower arms (`tower2-tree`, `tower4-tree`: a retrained copy of the last blocks, used for the value only). Neither beat `head-tree`: see [results.md](results.md).
 
 ### 6c. Tree sizes and the value's history
 
-Done on 29 November 2026 ([results.md](results.md)): a tree of about 8 evaluations has the full tree's stability, and averaging the head's value with its value one ply before removes the zig-zag at one evaluation without adding accuracy. From here on every result is reported with its evaluations per board state.
+Done on 29 November 2026 ([results.md](results.md)): a tree of about 8 evaluations has the full tree's stability, and averaging the head's value with its value one ply before removes the zig-zag at one evaluation without adding accuracy. From here on every result is reported with its inference cost per position (model evaluations).
 
-### 7. History head (arm 6) and whole-model training (arm 5)
+### 7. History head (`history*`) and whole-model training (`all-*`)
 
 Done on 29 November 2026 ([results.md](results.md), steps 7a and 7b). The two arms answer different questions and can be combined.
 
-| | Arm 5 | Arm 6 |
+| | `all-*` | `history*` |
 | --- | --- | --- |
 | What trains | every weight of the model | a new small head; the model is untouched |
 | What the value reads | the position | the position's value and the value at earlier plies of the game |
@@ -132,9 +136,11 @@ Done on 29 November 2026 ([results.md](results.md), steps 7a and 7b). The two ar
 | Value depends on how the position was reached | no | yes |
 | Question | is the frozen body the limit? | does the value's own history remove the zig-zag? |
 
-- **Arm 6** (`finetune/history.py`, `scripts/train_hist.py`): the ordinary head gives the base value; the history head corrects it from the base values at the 1 to 8 board states before. Names: `6s-` reads values only, `6-` also the 256 features; `-deep` is trained towards the tree, `-res` towards results; `-k1` sees one ply back; `-on-<arm>` sits on a fine-tuned model.
-- **Arm 5** (`scripts/train_whole.py`): the move played plus the value loss with weight 1 (not the paper's 0.1, since changing the body for the value is the point), learning rate 1e-5 for the body and 1e-4 for the value head, 4 passes over the 300,001 labelled board states. `5-deep` towards the tree, `5-res` towards results.
-- Every result is reported with its model evaluations per board state.
+- **`history*`** (`finetune/history.py`, `scripts/train_history.py`): the ordinary head gives the base value; the history head corrects it from the base values at the 1 to 8 board states before. Names: `history1-` sees one ply back, `history8-` eight; `history8-features-` also reads the 256 features; `-tree` is trained towards the tree, `-results` towards results; `-on-<arm>` sits on a fine-tuned model.
+- **`all-*`** (`scripts/train_all.py`): the move played plus the value loss with weight 1 (not the paper's 0.1, since changing the body for the value is the point), learning rate 1e-5 for the body and 1e-4 for the value head, 4 passes over the 300,001 labelled board states. `all-tree` towards the tree, `all-results` towards results.
+- Every result is reported with its inference cost per position.
+
+Step 7c, done on 30 November 2026: the tree with `history1-tree` at its nodes (`tree-<n>+history1`); see [results.md](results.md).
 
 ### 8. Repeat on 79M
 
@@ -142,7 +148,7 @@ Repeat the winning arm on the 79M model. Head-only fits the Mac (about 65 minute
 
 ## Risks
 
-- **The cause of the lean is unknown** ([findings.md](findings.md), section 4). If arm 3a still leans after training on results that include late-game board states, look at the training signal before scaling up.
-- **A bias fix alone leaves most of the zig-zag** (findings, section 6). Training on game results may do no better than the offset of arm 1b; arm 3b exists for that reason.
-- **A frozen body may not carry what the head needs.** If head-only fails and the offset of arm 1b works, the information is in piece count and the body's pooled features lose it; the whole-model fine-tune is then the test.
+- **The cause of the lean is unknown** ([findings.md](findings.md), section 4). If `head-results` still leans after training on results that include late-game board states, look at the training signal before scaling up.
+- **A bias fix alone leaves most of the zig-zag** (findings, section 6). Training on game results may do no better than the offset of `offset`; `head-tree` exists for that reason.
+- **A frozen body may not carry what the head needs.** If head-only fails and the offset of `offset` works, the information is in piece count and the body's pooled features lose it; the whole-model fine-tune is then the test.
 - **Unknown training details.** The released checkpoints may not have used exactly the filters the paper describes.

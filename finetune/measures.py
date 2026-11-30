@@ -108,7 +108,7 @@ def mover_bias(wdl: np.ndarray, result: np.ndarray, white_to_move: np.ndarray) -
     return np.where(white_to_move, 1, -1) * (value(wdl) - result) * 100
 
 
-# --- arm 1b: the fitted piece-count offset ----------------------------------------------------------------------
+# --- `offset`: the fitted piece-count offset ----------------------------------------------------------------------
 
 def _offset_features(pieces: np.ndarray) -> np.ndarray:
     x = (32 - np.asarray(pieces, dtype=float)) / 10

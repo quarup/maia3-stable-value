@@ -1,10 +1,10 @@
-"""Arm 3c: train a value path that reads the 64 square vectors (finetune/squares.py), and save full checkpoints.
+"""The `squares-*` arms: train a value path that reads the 64 square vectors (finetune/squares.py), and save full checkpoints.
 
 The body, the policy and the value head stay as they are; only the new path trains, on the cached square vectors
 of scripts/cache_squares.py and the deep-value targets of scripts/label_deep.py. Validation games are the tenth
-of September games every arm holds out. Histories go to logs/train_3c.json.
+of September games every arm holds out. Histories go to logs/train_squares.json.
 
-    python scripts/train_3c.py [--states 100000] [--only 3c 3c-mix50]
+    python scripts/train_squares.py [--states 100000] [--only squares-tree squares-mix]
 """
 
 from __future__ import annotations
@@ -29,11 +29,11 @@ from cache_squares import paths  # noqa: E402
 
 MODEL = "maia3-5m"
 VARIANTS = {
-    "3c": dict(),                                        # towards the deep value (small tree): the arm reported
-    "3c-results": dict(mix=1.0),                         # towards game results, the same board states
-    "3c-mix50": dict(mix=0.5),                           # half the loss on each
-    "3c-drop": dict(dropout=0.3),                        # 3c with dropout in the new path
-    "3c-on-3b": dict(base="3b"),                         # 3c on top of the distilled head of arm 3b
+    "squares-tree": dict(),                                     # towards the deep value (small tree): the arm reported
+    "squares-results": dict(mix=1.0),                         # towards game results, the same board states
+    "squares-mix": dict(mix=0.5),                           # half the loss on each
+    "squares-tree-drop": dict(dropout=0.3),            # squares-tree with dropout in the new path
+    "squares-tree-on-head-tree": dict(base="head-tree"),   # on top of the distilled head
 }
 
 
@@ -123,7 +123,7 @@ def main():
     tr, va = np.flatnonzero(has & ~val), np.flatnonzero(has & val)
     label = table["label"][rows]
     print(f"{len(rows)} cached board states, {int(has.sum())} with a deep-value target", flush=True)
-    log_path = ROOT / "logs" / "train_3c.json"
+    log_path = ROOT / "logs" / "train_squares.json"
     log = json.loads(log_path.read_text()) if log_path.exists() else {}
     for name, kw in VARIANTS.items():
         if a.only and name not in a.only:

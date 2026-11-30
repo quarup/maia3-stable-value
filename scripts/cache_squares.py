@@ -1,6 +1,6 @@
 """Cache the 64 square vectors (the body's output, before the mean) for the labelled training board states.
 
-Arm 3c reads the squares, which the feature tables do not hold. This writes them, as float16, for the rows of the
+The `squares-*` arms read the squares, which the feature tables do not hold. This writes them, as float16, for the rows of the
 `train` table that scripts/label_deep.py takes first (the same fixed game order), to data/cache/squares/:
 
     train_5m_<n>.f16   (n, 64, d) float16, memory-mapped         train_5m_<n>.rows.npy   their row numbers in the table
@@ -29,7 +29,7 @@ SQ = CACHE / "squares"
 
 
 def paths(model: str, states: int, before: int = 0):
-    """`before` = k: the input of the last k blocks (for the value tower of arm 3d); 0: the body's output."""
+    """`before` = k: the input of the last k blocks (for the value tower of the `tower*` arms); 0: the body's output."""
     stem = f"train_{model.replace('maia3-', '')}_{states}" + (f"_before{before}" if before else "")
     return SQ / f"{stem}.f16", SQ / f"{stem}.rows.npy"
 

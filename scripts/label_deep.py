@@ -1,4 +1,4 @@
-"""Step 6: label September training board states with the deep value of the released model (the targets of arm 3b).
+"""Step 6: label September training board states with the deep value of the released model (the targets of every `*-tree` arm).
 
 The board states are rows of the cached `train` table, so their features are already there. Games are taken in
 one fixed shuffled order (seed 6) until --states rows are covered, every table row of a game together; a smaller
@@ -53,8 +53,9 @@ def main():
     ap.add_argument("--chunk", type=int, default=96, help="board states valued together")
     ap.add_argument("--model", default="maia3-5m")
     ap.add_argument("--device", default="mps")
+    ap.add_argument("--rows-model", default="maia3-5m", help="whose cached `train` table names the rows (the rows are the same for every model)")
     a = ap.parse_args()
-    table = load_table("train", a.model)
+    table = load_table("train", a.rows_model)
     picks = picked(table, a.states)
     ids = table["ids"]
     want = {str(ids[g]) for g, _ in picks}

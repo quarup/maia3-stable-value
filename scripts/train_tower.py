@@ -1,10 +1,10 @@
-"""Arm 3d: train a value tower (finetune/tower.py), a copy of the last k blocks used for the value only.
+"""The `tower<k>-*` arms: train a value tower (finetune/tower.py), a copy of the last k blocks used for the value only.
 
 Inputs are the cached activations going into the last k blocks (scripts/cache_squares.py --before k); targets
 the deep value of scripts/label_deep.py. The released body, policy and value head are not touched; the saved
-checkpoint adds the tower. Histories go to logs/train_3d.json.
+checkpoint adds the tower. Histories go to logs/train_tower.json.
 
-    python scripts/train_3d.py --before 2 [--states 100000] [--only 3d-k2]
+    python scripts/train_tower.py --before 2 [--states 100000] [--only tower2-tree]
 """
 
 from __future__ import annotations
@@ -27,16 +27,16 @@ from finetune.train import is_val
 
 sys.path.insert(0, str(ROOT / "scripts"))
 from cache_squares import paths  # noqa: E402
-from train_3c import read_soft  # noqa: E402
+from train_squares import read_soft  # noqa: E402
 
 MODEL = "maia3-5m"
 
 
 def variants(k: int) -> dict:
     return {
-        f"3d-k{k}": dict(),                              # towards the deep value (small tree): the arm reported
-        f"3d-k{k}-mix50": dict(mix=0.5),                 # half the loss on the game result
-        f"3d-k{k}-results": dict(mix=1.0),               # towards game results only
+        f"tower{k}-tree": dict(),                        # towards the deep value (small tree): the arm reported
+        f"tower{k}-mix": dict(mix=0.5),                 # half the loss on the game result
+        f"tower{k}-results": dict(mix=1.0),               # towards game results only
     }
 
 
@@ -115,7 +115,7 @@ def main():
     tr, va = np.flatnonzero(has & ~val), np.flatnonzero(has & val)
     print(f"{len(rows)} cached board states, {int(has.sum())} with a deep-value target", flush=True)
     released = load_maia(MODEL, device="cpu").model
-    log_path = ROOT / "logs" / "train_3d.json"
+    log_path = ROOT / "logs" / "train_tower.json"
     log = json.loads(log_path.read_text()) if log_path.exists() else {}
     for name, kw in variants(a.before).items():
         if a.only and name not in a.only:

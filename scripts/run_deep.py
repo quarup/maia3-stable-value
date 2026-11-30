@@ -1,11 +1,11 @@
-"""Arm 4: the deep value with a fine-tuned checkpoint at the leaves, using the eval scripts of maia3-deep-value.
+"""The deep value with a fine-tuned checkpoint at the nodes (`tree-370-of-head-results`, `tree-<n>+history1`), using the eval scripts of maia3-deep-value.
 
 Runs evals/run_eval.py or evals/run_games.py unchanged except that the model they construct is loaded from
 the checkpoint. Results go to evals/results/<name>/ in THIS repo (the scripts write relative to the working
 directory), in the same row format, on the same October games.
 
-    python scripts/run_deep.py eval  main-5m-3a  --checkpoint checkpoints/maia3-5m-value-3a.pt --games 2000
-    python scripts/run_deep.py games games-5m-3a --checkpoint checkpoints/maia3-5m-value-3a.pt --games 60
+    python scripts/run_deep.py eval  main-5m-head-results  --checkpoint checkpoints/maia3-5m-value-head-results.pt --games 2000
+    python scripts/run_deep.py games games-5m-head-results --checkpoint checkpoints/maia3-5m-value-head-results.pt --games 60
 """
 
 from __future__ import annotations

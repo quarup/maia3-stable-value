@@ -1,12 +1,12 @@
-"""Arm 6: a history head (finetune/history.py) on top of a model's own value head, the body frozen.
+"""The `history*` arms: a history head (finetune/history.py) on top of a model's own value head, the body frozen.
 
 Trained on the September board states that have a deep-value label, towards the deep value, towards the game
 result, or a mix; a tenth of the games held out to decide when to stop. The base model is the released one, or
 --base <tag> for a checkpoint whose tables were built with scripts/build_tables.py --tag <tag>.
 
     python scripts/build_tables.py train_hist            (once per base model)
-    python scripts/train_hist.py
-    python scripts/train_hist.py --base 5-deep --only 6-deep
+    python scripts/train_history.py
+    python scripts/train_history.py --base all-tree --only history1-tree
 """
 
 from __future__ import annotations
@@ -27,14 +27,14 @@ from finetune.model import save_checkpoint
 from finetune.train import split
 
 sys.path.insert(0, str(ROOT / "scripts"))
-from train_3b import soft_targets  # noqa: E402
+from train_head_tree import soft_targets  # noqa: E402
 
 MODEL = "maia3-5m"
 # name: (weight of the game result in the loss, board states of history, does it read the 256 features)
 VARIANTS = {
-    "6-deep": (0.0, HIST, True), "6-res": (1.0, HIST, True), "6-mix50": (0.5, HIST, True),
-    "6s-deep": (0.0, HIST, False), "6s-res": (1.0, HIST, False),
-    "6s-deep-k1": (0.0, 1, False), "6s-res-k1": (1.0, 1, False),
+    "history8-features-tree": (0.0, HIST, True), "history8-features-results": (1.0, HIST, True), "history8-features-mix": (0.5, HIST, True),
+    "history8-tree": (0.0, HIST, False), "history8-results": (1.0, HIST, False),
+    "history1-tree": (0.0, 1, False), "history1-results": (1.0, 1, False),
 }
 
 
@@ -108,7 +108,7 @@ def main():
     t = labelled(full, soft_targets(full, "eps0.05"))
     hist, ok = lookup(t, load_table("train_hist", model))
     print(f"{len(t['ply'])} labelled board states; history found for {ok.mean(0).round(3).tolist()} of them at 1 to {HIST} plies back", flush=True)
-    logf = ROOT / "logs" / "train_hist.json"
+    logf = ROOT / "logs" / "train_history.json"
     log = json.loads(logf.read_text()) if logf.exists() else {}
     for name, (mix, k, use_feat) in VARIANTS.items():
         if a.only and name not in a.only:

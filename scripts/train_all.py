@@ -1,13 +1,13 @@
-"""Arm 5 (step 7): train ALL weights of the 5M model, on the policy and the value together.
+"""The `all-*` arms (step 7): train ALL weights of the 5M model, on the policy and the value together.
 
 Board states: the September ones that have a deep-value label (300,001), a tenth of the games held out. The
 policy loss is cross-entropy on the move played, over the legal moves. The value loss is cross-entropy against
-the deep value (5-deep), against the game result (5-res), or half of each (5-mix50). The policy changes, so it
+the deep value (all-tree), against the game result (all-results), or half of each (all-mix). The policy changes, so it
 is measured on the held-out games every epoch and on October afterwards.
 
-    python scripts/train_whole.py encode                      (once: the model's inputs, data/cache/enc_train/)
-    python scripts/train_whole.py train 5-deep --mix 0
-    python scripts/train_whole.py train 5-res  --mix 1
+    python scripts/train_all.py encode                        (once: the model's inputs, data/cache/enc_train/)
+    python scripts/train_all.py train all-tree --mix 0
+    python scripts/train_all.py train all-results --mix 1
 """
 
 from __future__ import annotations
@@ -138,7 +138,7 @@ def train(name, mix, value_weight, lr, head_lr, epochs, batch, dev, seed=0):
             torch.save({names[k]: v.detach().cpu().clone() for k, v in model.state_dict().items()}, out)
         show(e, r, f"  ({(time.time() - t0) / 60:.1f} min){mark}")
         log.append({"epoch": e, **r})
-    logf = ROOT / "logs" / "train_whole.json"
+    logf = ROOT / "logs" / "train_all.json"
     allog = json.loads(logf.read_text()) if logf.exists() else {}
     allog[name] = {"mix": mix, "value_weight": value_weight, "lr": lr, "head_lr": head_lr, "history": log}
     logf.write_text(json.dumps(allog, indent=1))

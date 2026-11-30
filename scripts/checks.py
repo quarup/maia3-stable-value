@@ -2,7 +2,7 @@
 
     python scripts/checks.py                                   # all five
     python scripts/checks.py encoding labels                   # some
-    python scripts/checks.py policy --checkpoint checkpoints/maia3-5m-value-3a.pt
+    python scripts/checks.py policy --checkpoint checkpoints/maia3-5m-value-head-results.pt
 
 encoding   the builder's input gives the same value and policy as deep_value.Maia.evaluate
 labels     the released 79M model's cross-entropy on the main-run board states is 0.7360 with this pipeline
@@ -117,8 +117,8 @@ def check_features(a):
 
 def check_policy(a):
     """State dicts differ only in the four value-head tensors, or add tensors of a value-only path (the squares path of
-    arm 3c, the value tower of arm 3d) and change none; policy logits are identical on real inputs."""
-    ck = a.checkpoint or CHECKPOINTS / "maia3-5m-value-3a.pt"
+    the `squares-*` arms, the value tower of the `tower*` arms) and change none; policy logits are identical on real inputs."""
+    ck = a.checkpoint or CHECKPOINTS / "maia3-5m-value-head-results.pt"
     new = torch.load(ck, map_location="cpu", weights_only=True)
     old = released_state(a.model)
     added = sorted(k for k in new if k not in old)

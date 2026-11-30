@@ -1,11 +1,11 @@
-"""Arm 3a: train the 5M value head on game results from cached features, and save one full checkpoint.
+"""`head-results`: train the 5M value head on game results from cached features, and save one full checkpoint.
 
 Runs the main setting and a few variants (each takes seconds to minutes), writes every head to
-checkpoints/ as a full checkpoint, and the validation history to logs/train_3a.json. The main setting is the
+checkpoints/ as a full checkpoint, and the validation history to logs/train_head_results.json. The main setting is the
 plan's: both head layers, AdamW at 1e-4, all board states (late ones included), early stopping on September
 validation games.
 
-    python scripts/train_3a.py
+    python scripts/train_head_results.py
 """
 
 from __future__ import annotations
@@ -21,11 +21,11 @@ from finetune.train import train_head
 
 MODEL = "maia3-5m"
 VARIANTS = {
-    "3a": dict(),                                         # the arm reported in the table
-    "3a-last": dict(layers="last"),                       # fc_value only
-    "3a-nolate": dict(drop_late=True),                    # without board states after a player was under 30 s
-    "3a-lr1e-3": dict(lr=1e-3),
-    "3a-lr1e-5": dict(lr=1e-5),
+    "head-results": dict(),                                         # the arm reported in the table
+    "head-results-last": dict(layers="last"),                       # fc_value only
+    "head-results-nolate": dict(drop_late=True),                    # without board states after a player was under 30 s
+    "head-results-lr1e-3": dict(lr=1e-3),
+    "head-results-lr1e-5": dict(lr=1e-5),
 }
 
 
@@ -42,7 +42,7 @@ def main():
         print(f"   best epoch {best['epoch']} of {len(hist) - 1}: val CE {best['ce']:.5f} (released {hist[0]['ce']:.5f}) -> {p}", flush=True)
         log[name] = {"settings": kw, "best_epoch": best["epoch"], "history": [{k: float(v) for k, v in r.items()} for r in hist]}
     (ROOT / "logs").mkdir(exist_ok=True)
-    (ROOT / "logs" / "train_3a.json").write_text(json.dumps(log, indent=1))
+    (ROOT / "logs" / "train_head_results.json").write_text(json.dumps(log, indent=1))
 
 
 if __name__ == "__main__":

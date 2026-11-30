@@ -1,9 +1,9 @@
-"""Arm 3b: train the 5M value head towards the deep value of the released model, and save full checkpoints.
+"""`head-tree`: train the 5M value head towards the deep value of the released model, and save full checkpoints.
 
 Targets come from scripts/label_deep.py (data/cache/deep_labels/). Each variant is written to checkpoints/ as a
-full checkpoint and its validation history to logs/train_3b.json.
+full checkpoint and its validation history to logs/train_head_tree.json.
 
-    python scripts/train_3b.py
+    python scripts/train_head_tree.py
 """
 
 from __future__ import annotations
@@ -58,14 +58,14 @@ def main():
     small, full = soft_targets(t, "eps0.05", 100000), soft_targets(t, "eps0.002")
     has_small, has_full = ~np.isnan(small[:, 0]), ~np.isnan(full[:, 0])
     variants = {
-        "3b": dict(soft=small, **LONG),                                    # the arm reported in the table
-        "3b-mix50": dict(soft=small, mix=0.5, **LONG),                     # half the loss on the game result
-        "3b-lr1e-3": dict(soft=small, lr=1e-3, **LONG),
-        "3a-100k": dict(rows=has_small, **LONG),                           # control: game results, the same rows
+        "head-tree": dict(soft=small, **LONG),                                    # the arm reported in the table
+        "head-mix": dict(soft=small, mix=0.5, **LONG),                     # half the loss on the game result
+        "head-tree-lr1e-3": dict(soft=small, lr=1e-3, **LONG),
+        "head-results-100k": dict(rows=has_small, **LONG),                           # control: game results, the same rows
     }
     if has_full.any():
-        variants["3b-20k"] = dict(soft=np.where(has_full[:, None], small, np.nan), **LONG)      # small tree, the full tree's rows
-        variants["3b-20k-full"] = dict(soft=full, **LONG)                                       # full tree
+        variants["head-tree-20k"] = dict(soft=np.where(has_full[:, None], small, np.nan), **LONG)      # small tree, the full tree's rows
+        variants["head-tree370-20k"] = dict(soft=full, **LONG)                                       # full tree
     log = {}
     for name, kw in variants.items():
         print(f"{name}", flush=True)
@@ -75,7 +75,7 @@ def main():
         print(f"   best epoch {best['epoch']} of {len(hist) - 1} -> {p}", flush=True)
         log[name] = {"best_epoch": best["epoch"], "history": [{k: float(v) for k, v in r.items()} for r in hist]}
     (ROOT / "logs").mkdir(exist_ok=True)
-    (ROOT / "logs" / "train_3b.json").write_text(json.dumps(log, indent=1))
+    (ROOT / "logs" / "train_head_tree.json").write_text(json.dumps(log, indent=1))
 
 
 if __name__ == "__main__":

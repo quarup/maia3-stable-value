@@ -34,7 +34,7 @@ def released_state(model: str) -> dict:
 def save_checkpoint(model: str, head: dict | None, path, squares: dict | None = None, tower: dict | None = None,
                     history: dict | None = None, base=None) -> Path:
     """Write one full checkpoint: every released tensor, with the four value-head tensors taken from `head` (if
-    given), and the tensors of a squares path (finetune/squares.py, arm 3c) added under "value_squares."."""
+    given), and the tensors of a squares path (finetune/squares.py, the `squares-*` arms) added under "value_squares."."""
     state = released_state(model) if base is None else torch.load(base, map_location="cpu", weights_only=True)
     for k, v in (history or {}).items():                     # a history head (finetune/history.py), on top of `base`
         state[HISTORY + k] = v.detach().to("cpu").clone()
@@ -45,7 +45,7 @@ def save_checkpoint(model: str, head: dict | None, path, squares: dict | None = 
             state[k] = head[k].detach().to("cpu", state[k].dtype).clone()
     for k, v in (squares or {}).items():
         state[SQUARES + k] = v.detach().to("cpu", torch.float32).clone()
-    for k, v in (tower or {}).items():                       # a value tower (finetune/tower.py, arm 3d)
+    for k, v in (tower or {}).items():                       # a value tower (finetune/tower.py, the `tower*` arms)
         state[TOWER + k] = v.detach().to("cpu").clone()
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -1,4 +1,4 @@
-"""Arm 3d: a value tower. The last `k` transformer blocks are copied and the copy is trained for the value alone.
+"""The `tower<k>-*` arms: a value tower. The last `k` transformer blocks are copied and the copy is trained for the value alone.
 
     blocks 1 .. 8-k (shared, frozen) ─┬─> blocks 8-k+1 .. 8 (released) -> policy head             unchanged
                                       └─> copies of those k blocks -> norm -> mean -> norm -> value head

@@ -11,7 +11,7 @@ the move minus its value before: 0 at every board state for a consistent value. 
 tail_deep.py; the arms' own deep value uses 0.002).
 
     python scripts/one_move_step.py step-5m
-    python scripts/one_move_step.py step-5m-3a --checkpoint checkpoints/maia3-5m-value-3a.pt
+    python scripts/one_move_step.py step-5m-head-results --checkpoint checkpoints/maia3-5m-value-head-results.pt
 """
 
 from __future__ import annotations

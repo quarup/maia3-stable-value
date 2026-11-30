@@ -1,4 +1,4 @@
-"""Arm 3c: a second value path that reads the 64 square vectors, added to the value head's logits.
+"""The `squares-*` arms: a second value path that reads the 64 square vectors, added to the value head's logits.
 
 The released value head sees only the mean of the 64 square vectors. This path sees each square:
 
