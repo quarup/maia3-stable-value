@@ -1,7 +1,8 @@
 """The arm table at the top of docs/results.md, with cell colours.
 
 The table is kept by hand as plain Markdown in docs/arms-table.md. This renders it as HTML with coloured cells
-between the "arms-table" markers of docs/results.md (a Markdown table cannot colour a cell; GitHub drops the
+between the "arms-table" markers of docs/results.md, and the summary table (the main arms, fewer columns, the
+same colours) between the "arms-summary" markers (a Markdown table cannot colour a cell; GitHub drops the
 colours, the VS Code preview shows them).
 
     python scripts/arms_table.py
@@ -19,7 +20,8 @@ import re
 from finetune import ROOT
 
 SRC, DOC = ROOT / "docs/arms-table.md", ROOT / "docs/results.md"
-START, END = "<!-- arms-table:start", "<!-- arms-table:end -->"
+MAIN = ["released", "head-tree", "all-tree", "history1-tree", "tree-2+history1", "tree-8", "tree-370"]    # the summary's rows
+DROP = (4, 6)                                             # and the columns it leaves out: training positions, path
 COST, STAB, VALUE, POLICY = 5, 7, 8, 9                    # columns
 BETTER = {VALUE: -1, POLICY: +1}                          # the sign of a change that is an improvement
 
@@ -48,7 +50,9 @@ def main():
         good = [x * BETTER[j] for x in col(j)[1:]]
         span[j] = (max(max(good), 1e-9), max(-min(good), 1e-9))
     code = lambda s: re.sub(r"`([^`]*)`", r"<code>\1</code>", s)
-    out = ["<table>", "<tr>" + "".join(f"<th>{code(h)}</th>" for h in head) + "</tr>"]
+    full = ["<table>", "<tr>" + "".join(f"<th>{code(h)}</th>" for h in head) + "</tr>"]
+    keep = [j for j in range(len(head)) if j not in DROP]
+    short = {}
     for i, r in enumerate(rows):
         cells = []
         for j, x in enumerate(r):
@@ -62,12 +66,16 @@ def main():
                 g = v * BETTER[j]
                 c = shade("green", g / span[j][0]) if g > 0 else shade("red", -g / span[j][1])
             cells.append(f'<td style="background-color: {c}">{code(x)}</td>' if c else f"<td>{code(x)}</td>")
-        out.append("<tr>" + "".join(cells) + "</tr>")
-    out.append("</table>")
+        full.append("<tr>" + "".join(cells) + "</tr>")
+        short[re.search(r"`([^`]*)`", r[0]).group(1)] = "<tr>" + "".join(cells[j] for j in keep) + "</tr>"
+    full.append("</table>")
+    summary = ["<table>", "<tr>" + "".join(f"<th>{code(head[j])}</th>" for j in keep) + "</tr>", *(short[k] for k in MAIN), "</table>"]
     s = DOC.read_text()
-    a, b = s.index(START), s.index(END)
-    a = s.index("\n", a) + 1
-    DOC.write_text(s[:a] + "\n".join(out) + "\n" + s[b:])
+    for name, lines in (("arms-table", full), ("arms-summary", summary)):
+        a, b = s.index(f"<!-- {name}:start"), s.index(f"<!-- {name}:end -->")
+        a = s.index("\n", a) + 1
+        s = s[:a] + "\n".join(lines) + "\n" + s[b:]
+    DOC.write_text(s)
     print(f"{len(rows)} arms -> {DOC}")
 
 
