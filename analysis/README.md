@@ -1,8 +1,20 @@
 # Analysis scripts
 
-These produced the numbers in [docs/findings.md](../docs/findings.md). They were written as one-off scripts and are kept as a record; expect to adapt them.
+One-off scripts, kept as a record of where single numbers in the two reports come from. They only print.
 
-They read the stored results of `maia3-deep-value` by relative path, so run them from that checkout with its environment:
+## Behind docs/results.md
+
+These run from this repo with its environment (`python analysis/<script>`), on the cached tables and stored rows:
+
+| Script | What it measures | Section of the results |
+| --- | --- | --- |
+| `history_fit.py` | A linear fit of the tree's value on the head's value now and at earlier plies, on the 60 whole games | A value that sees its own recent values; the fit applied to trees of each size |
+| `residual_by_situation.py` | The gap between a head and the small tree by check, capture and material, on 30,000 labelled positions | What the remaining gap is |
+| `baseline_vs_findings.py` | The 5M mover drop and policy numbers of the findings, recomputed with this repo's tables | Side results |
+
+## Behind docs/findings.md
+
+These were written before the repo had its own pipeline; expect to adapt them. They read the stored results of `maia3-deep-value` by relative path, so run them from that checkout with its environment:
 
 ```
 cd ../maia3-deep-value

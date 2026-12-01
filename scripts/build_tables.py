@@ -17,7 +17,6 @@ Tables:
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 
 from finetune import CACHE, DEEP, OCT_SAMPLE, ROOT

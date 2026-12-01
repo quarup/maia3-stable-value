@@ -20,14 +20,13 @@ import torch
 import torch.nn.functional as F
 
 from finetune import CHECKPOINTS, ROOT
-from finetune.data import load_table
+from finetune.data import load_table, soft_targets
 from finetune.model import load_maia, save_checkpoint
 from finetune.tower import ValueTower
 from finetune.train import is_val
 
 sys.path.insert(0, str(ROOT / "scripts"))
 from cache_squares import paths  # noqa: E402
-from train_squares import read_soft  # noqa: E402
 
 MODEL = "maia3-5m"
 
@@ -109,7 +108,7 @@ def main():
     table = load_table("train", MODEL)
     f_x, f_rows = paths(MODEL, a.states, a.before)
     rows, x = np.load(f_rows), np.load(f_x, mmap_mode="r")
-    soft = read_soft(table, rows)
+    soft = soft_targets(table, "eps0.05")[rows]
     has = ~np.isnan(soft[:, 0])
     val = np.array([is_val(i) for i in table["ids"]])[table["game"][rows]]
     tr, va = np.flatnonzero(has & ~val), np.flatnonzero(has & val)

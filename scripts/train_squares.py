@@ -18,8 +18,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from finetune import CACHE, CHECKPOINTS, ROOT
-from finetune.data import load_table
+from finetune import CHECKPOINTS, ROOT
+from finetune.data import load_table, soft_targets
 from finetune.model import HEAD_KEYS, head_module, save_checkpoint
 from finetune.squares import SquaresPath
 from finetune.train import is_val
@@ -35,22 +35,6 @@ VARIANTS = {
     "squares-tree-drop": dict(dropout=0.3),            # squares-tree with dropout in the new path
     "squares-tree-on-head-tree": dict(base="head-tree"),   # on top of the distilled head
 }
-
-
-def read_soft(table: dict, rows: np.ndarray) -> np.ndarray:
-    """Deep-value targets for `rows` of the table, (loss, draw, win) for the mover; NaN where there is none yet."""
-    at = {(i, t): n for n, (i, t) in enumerate(zip(table["ids"][table["game"][rows]].tolist(), table["ply"][rows].tolist()))}
-    soft = np.full((len(rows), 3), np.nan, np.float32)
-    for line in open(CACHE / "deep_labels" / "eps0.05.jsonl"):
-        try:
-            r = json.loads(line)
-        except json.JSONDecodeError:                     # the last line of a file still being written
-            continue
-        n = at.get((r["game"], r["ply"]))
-        if n is not None:
-            w, d, l = r["deep"]
-            soft[n] = (l, d, w) if table["white_to_move"][rows[n]] else (w, d, l)
-    return soft / soft.sum(1, keepdims=True)
 
 
 def train(sq, base, soft, label, tr, va, *, mix=0.0, dropout=0.0, lr=1e-3, weight_decay=1e-4, batch=512,
@@ -117,7 +101,7 @@ def main():
     table = load_table("train", MODEL)
     f_sq, f_rows = paths(MODEL, a.states)
     rows, sq = np.load(f_rows), np.load(f_sq, mmap_mode="r")
-    soft = read_soft(table, rows)
+    soft = soft_targets(table, "eps0.05")[rows]
     has = ~np.isnan(soft[:, 0])
     val = np.array([is_val(i) for i in table["ids"]])[table["game"][rows]]
     tr, va = np.flatnonzero(has & ~val), np.flatnonzero(has & val)

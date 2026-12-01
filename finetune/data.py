@@ -30,6 +30,7 @@ import numpy as np
 from deep_value.engine import HISTORY, _mirror, _piece_planes
 
 from . import CACHE
+from .measures import softmax
 
 FIRST_PLY = 8            # as maia3-deep-value/evals/run_eval.py
 LATE_PLY = 60            # where the value head's lean starts (docs/findings.md)
@@ -277,6 +278,55 @@ def read_labels(name: str) -> dict[tuple[str, int], dict]:
                 continue
             out[(r["game"], r["ply"])] = r
     return out
+
+
+def label_order(games: list[dict], states: int) -> list[tuple[int, list[int]]]:
+    """(game index, its training plies) in the fixed order the labeller takes them, until `states` board states
+    are covered. Every board state of a game goes together, so a smaller `states` is a subset of a larger one."""
+    by_game = {i: [t for t, _ in plies_train(g)] for i, g in enumerate(games)}
+    order = sorted(i for i, p in by_game.items() if p)
+    random.Random(6).shuffle(order)
+    out, n = [], 0
+    for g in order:
+        if n >= states:
+            break
+        out.append((g, by_game[g]))
+        n += len(by_game[g])
+    return out
+
+
+def labelled_rows(table: dict, games: list[dict], states: int) -> np.ndarray:
+    """The rows of the `train` table for the first `states` board states of `label_order`, in that order."""
+    row = {(i, t): n for n, (i, t) in enumerate(zip(table["ids"][table["game"]].tolist(), table["ply"].tolist()))}
+    return np.array([row[(games[g]["id"], t)] for g, plies in label_order(games, states) for t in plies])
+
+
+def soft_targets(table: dict, name: str, states: int | None = None) -> np.ndarray:
+    """(N, 3) deep-value targets of the label set `name` for the rows of a table, ordered (loss, draw, win) for
+    the mover; NaN where a row has no label. `states` keeps only the first that many board states of `label_order`."""
+    soft = np.full((len(table["ply"]), 3), np.nan, np.float32)
+    labels = read_labels(name)
+    if not labels:
+        return soft
+    row = {(i, t): n for n, (i, t) in enumerate(zip(table["ids"][table["game"]].tolist(), table["ply"].tolist()))}
+    gap = 0.0
+    released = softmax(table["vlogits"])
+    keep = None
+    if states is not None:
+        games = read_games(CACHE / "games_2026-09.jsonl")
+        keep = {(games[g]["id"], t) for g, plies in label_order(games, states) for t in plies}
+    for r in labels.values():
+        if keep is not None and (r["game"], r["ply"]) not in keep:
+            continue
+        n = row[(r["game"], r["ply"])]
+        w, d, l = r["deep"]
+        soft[n] = (l, d, w) if table["white_to_move"][n] else (w, d, l)
+        z = r["zero_hop"] if table["white_to_move"][n] else r["zero_hop"][::-1]
+        gap = max(gap, float(np.abs(np.array(z[::-1]) - released[n]).max()))
+    soft /= soft.sum(1, keepdims=True)
+    print(f"{name}: {int((~np.isnan(soft[:, 0])).sum())} labelled board states; the labeller's zero-hop against the "
+          f"table's value head, largest gap in a probability {gap:.1e}")
+    return soft
 
 
 def table_path(name: str, model: str) -> Path:

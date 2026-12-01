@@ -1,4 +1,4 @@
-"""A value head that also sees the value's own recent history (the user's idea of 29 November 2026).
+"""A value head that also sees the value's own recent history (the `history*` arms).
 
 The model is run once per board state, as always. Its ordinary value head gives the *base* value, a function of
 the position alone. The history head then corrects it, reading

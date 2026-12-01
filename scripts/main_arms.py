@@ -1,99 +1,121 @@
-"""The main arms of one model on every headline measure, from the stored tables and result rows.
+"""The two tables at the top of docs/results.md: every arm of the 5M and the 79M model on the headline measures,
+from the stored tables and result rows (finetune/arms.py says where each is read from). Nothing is run through a model.
 
-    python scripts/main_arms.py 5m       -> results/main-arms-5m.md
-    python scripts/main_arms.py 79m      -> results/main-arms-79m.md
-    python scripts/main_arms.py both     -> both of the above, and the two side-by-side tables of docs/results.md, with
-                                            cell colours: the main arms (between the "models-table" markers) and every
-                                            arm of docs/arms-table.md (between the "models-all" markers)
+    python scripts/main_arms.py both     rewrites the main arms (between the "models-table" markers) and every arm
+                                         that was run (between the "models-all" markers), with cell colours
 
-In the table of every arm, the 5M step width, accuracy and policy cells are those of docs/arms-table.md; the changes
-over the move played and all 79M cells are computed here.
+Sources, with <m> the model:
 
-The first table has the columns of docs/arms-table.md; the second adds the stability over the move played. Sources, with <m> the model:
-
-    one-evaluation arms   tables oct_large_<m>, oct_whole_<m> (and their -all-tree and _hist companions)
-    plain trees           maia3-deep-value/evals/results/{games,main}[-5m]: the full tree and every smaller size
-    trees with history    evals/results/{games,main}-<m>-history1-tree
+    one-evaluation arms   tables oct_large_<m>, oct_whole_<m> (and those built through a checkpoint, and _hist)
+    plain trees           the runs {games,main}[-5m] of maia3-deep-value: the full tree and every smaller size
+    trees with history    evals/results/{games,main}-<m>-history1-tree[-on-all-tree]
     one-move step         evals/results/step-<m>[-<arm>]; for 79M the released rows are deep-value's tail_deep
 
 Typical error is 100 x the root of the MSE against game results; its change and interval are the MSE's,
-converted (docs/results.md). An arm whose inputs are not there yet is left out.
+converted (docs/results.md). An arm whose inputs are not there is left out.
 """
 
 from __future__ import annotations
 
 import math
 import re
-import sys
 
 import numpy as np
 
-from finetune import CHECKPOINTS, DEEP, OCT_SAMPLE, ROOT, TREE
-from finetune.data import load_table, read_games, table_path
+from finetune import ROOT, TREE
+from finetune import arms as A
+from finetune.arms import Offset, deep_rows, in_tree_games, released_wdl, result_white, rows_of, trained_wdl
 from finetune.measures import paired, stability_table, value, value_losses
-
-sys.path.insert(0, str(ROOT / "scripts"))
-import compare as C  # noqa: E402
-import eval_heads as E  # noqa: E402
-from arms_table import number, shade  # noqa: E402
-from compare import Arms, result_white, rows_of  # noqa: E402
-from run_eval import balanced  # noqa: E402
+from finetune.report import write
 
 EPS = {n: e for e, n in TREE.items()}                     # tree-<n> -> its eps
-val3 = lambda w: w[0] + 0.5 * w[1]
-num = lambda x, d=2: f"{x:+.{d}f}".replace("-", "−")
-WHAT = {"released": ("nothing", "0", ""), "head-tree": ("the value head", None, "tree labels"),
-        "all-tree": ("every weight, policy loss kept", None, "tree labels"),
-        "all-tree-w0.1": ("as `all-tree`, the value loss weighted 0.1 instead of 1", None, "tree labels"),
-        "history1-tree": ("a small head on the released values of this position and the previous one", "707", "tree labels"),
-        "tree-2+history1": ("same as `history1-tree`, used at every node of the tree", "707", "tree labels"),
-        "tree-4+history1": ("same, in the tree at eps 0.2", "707", "tree labels"),
-        "tree-8+history1": ("same, in the tree at eps 0.1", "707", "tree labels"),
-        "tree-8": ("nothing; the tree at eps 0.1", "0", ""),
-        "tree-370": ("nothing; the tree at eps 0.002", "0", "")}
-ARMS = list(WHAT)
 ON_ALL = "+history1-on-all-tree"                           # a tree of the all-weights model, its own history head at every node
-ALSO = {f"tree-{n}{ON_ALL}": ("", "707", "tree labels") for n in (2, 4, 8)}        # in the table of every arm only
+MODELS = ["5m", "79m"]
+WEIGHTS = {"5m": ("66,563", "5,230,084"), "79m": ("1,052,675", "78,899,716")}       # the value head, the whole model
+
+# Every arm, in the order of the table of every arm: (what is trained, weights trained on 5M, trained towards).
+ARMS = {
+    "released": ("nothing", "0", ""),
+    "offset": ("an offset by piece count on the released value", "3", "results"),
+    "head-results": ("the value head", "66,563", "results"),
+    "head-results-100k": ("the value head", "66,563", "results"),
+    "head-tree": ("the value head", "66,563", "tree labels"),
+    "head-tree-300k": ("the value head", "66,563", "tree labels"),
+    "head-tree-20k": ("the value head", "66,563", "tree labels"),
+    "head-tree370-20k": ("the value head", "66,563", "labels of `tree-370`"),
+    "head-mix": ("the value head", "66,563", "half tree labels, half results"),
+    "squares-tree": ("an added path that reads all 64 squares", "270,883", "tree labels"),
+    "squares-tree-on-head-tree": ("the same path, on top of `head-tree`", "270,883", "tree labels"),
+    "tower2-tree": ("a copy of the last 2 blocks, for the value only", "1,482,627", "tree labels"),
+    "tower2-tree-300k": ("the same", "1,482,627", "tree labels"),
+    "tower4-tree": ("a copy of the last 4 blocks", "2,635,523", "tree labels"),
+    "all-tree": ("every weight, policy loss kept", "5,230,084", "tree labels"),
+    "all-tree-w0.1": ("as `all-tree`, the value loss weighted 0.1 instead of 1", "5,230,084", "tree labels"),
+    "all-results": ("every weight, policy loss kept", "5,230,084", "results"),
+    "history1-tree": ("a small head on the released values of this position and the previous one", "707", "tree labels"),
+    "history1-results": ("the same", "707", "results"),
+    "history8-tree": ("the same with 8 plies earlier", "2,499", "tree labels"),
+    "history8-results": ("the same with 8 plies earlier", "2,499", "results"),
+    "history8-features-tree": ("the same with 8 plies, plus the 256 features the value head reads", "18,883", "tree labels"),
+    "history8-features-results": ("the same with 8 plies, plus the 256 features the value head reads", "18,883", "results"),
+    "history8-features-mix": ("the same with 8 plies, plus the 256 features the value head reads", "18,883", "half tree labels, half results"),
+    "history1-tree-on-all-tree": ("the 707-weight head, on top of `all-tree`", "707", "tree labels"),
+    "history1-tree-on-all-results": ("the 707-weight head, on top of `all-results`", "707", "tree labels"),
+    **{f"tree-{n}": ("", "0", "") for n in (2, 4, 8, 15, 38, 75, 149, 370)},
+    "tree-370-of-head-results": ("", "66,563", "results"),
+    **{f"tree-{n}+history1": ("", "707", "tree labels") for n in (2, 4, 8, 15, 38, 75)},
+    **{f"tree-{n}{ON_ALL}": ("", "707", "tree labels") for n in (2, 4, 8)},
+}
+MAIN = ["released", "head-tree", "all-tree", "all-tree-w0.1", "history1-tree", "tree-2+history1", "tree-4+history1",
+        "tree-8+history1", "tree-8", "tree-370"]
+
+val3 = lambda w: w[0] + 0.5 * w[1]                          # the value of a stored (win, draw, loss)
+num = lambda x, d=2: f"{x:+.{d}f}".replace("-", "−")
+width_of = lambda x: np.subtract(*np.percentile(x, [90, 10]))
 
 
-def table_rows():
-    """docs/arms-table.md as {arm: its cells}, in the table's order."""
-    lines = [l for l in (ROOT / "docs/arms-table.md").read_text().split("\n") if l.startswith("|")][2:]
-    rows = [[c.strip() for c in l.strip().strip("|").split("|")] for l in lines]
-    return {re.search(r"`([^`]*)`", r[0]).group(1): r for r in rows}
-
-
-def tree_of(arm):
+def tree_of(arm: str) -> tuple[str, str]:
     """(where a tree arm's stored rows are: "plain", "hist", "on-all" or "head-results"; its eps as stored)."""
     if arm == "tree-370-of-head-results":
         return "head-results", "0.002"
     kind = "on-all" if arm.endswith(ON_ALL) else "hist" if "+" in arm else "plain"
     return kind, EPS[int(arm[5:].split("+")[0])]
-WEIGHTS = {"5m": ("66,563", "5,230,084"), "79m": ("1,052,675", "78,899,716")}       # the value head, the whole model
 
 
-def at(r, e, run_eps):
+def describe(arm: str) -> str:
+    """One line on an arm: what is trained and towards what; for a tree, its eps and the value at its nodes."""
+    if arm == "released":
+        return "model as released"
+    if arm.startswith("tree-"):
+        kind, e = tree_of(arm)
+        inside = {"plain": "", "hist": ", with `history1-tree` at every node", "head-results": ", with `head-results` at every node",
+                  "on-all": ", with `history1-tree-on-all-tree` at every node"}[kind]
+        return f"deep value tree{' of `all-tree`' if kind == 'on-all' else ''} at eps {e}{inside}"
+    what, _, towards = ARMS[arm]
+    return re.sub(r"^(the|a|an) ", "", what) + f", trained towards {towards}"
+
+
+def at(r: dict, e: str, run_eps: float):
     """White's (win, draw, loss) of a stored tree row at size `e`; None if the run did not go that deep."""
     if float(e) == run_eps:
         return r["deep"]
     return r["eps"].get(e)
 
 
-def collect(m, arms=ARMS, write=True):
-    """One dict of cells per arm that has any result; with `write`, also results/main-arms-<m>.md."""
-    known = table_rows()
-    model = C.MODEL = f"maia3-{m}"
-    ck = lambda arm: CHECKPOINTS / f"{model}-value-{arm}.pt"
+def collect(m: str, arms: list[str]) -> dict:
+    """{arm: its cells} for model `m`, for each of `arms` that has any result."""
+    model = f"maia3-{m}"
     sfx = "-5m" if m == "5m" else ""
-    plain = {"games": rows_of(DEEP / f"evals/results/games{sfx}"), "main": rows_of(DEEP / f"evals/results/main{sfx}")}
-    hist = {"games": rows_of(ROOT / f"evals/results/games-{m}-history1-tree"), "main": rows_of(ROOT / f"evals/results/main-{m}-history1-tree")}
-    of_head = {"games": rows_of(ROOT / f"evals/results/games-{m}-head-results"), "main": rows_of(ROOT / f"evals/results/main-{m}-head-results")}
+    here = lambda run, tag: rows_of(ROOT / f"evals/results/{run}-{m}-{tag}")
+    stored = {"plain": {r: deep_rows(r + sfx) for r in ("games", "main")},
+              "hist": {r: here(r, "history1-tree") for r in ("games", "main")},
+              "on-all": {r: here(r, "history1-tree-on-all-tree") for r in ("games", "main")},
+              "head-results": {r: here(r, "head-results") for r in ("games", "main")}}
+    plain, hist = stored["plain"], stored["hist"]
     # how deep each stored run went
     run_eps = {("plain", "games"): 0.002, ("plain", "main"): 0.002, ("head-results", "games"): 0.002, ("head-results", "main"): 0.002,
-               ("hist", "games"): 0.002 if m == "5m" else 0.05, ("hist", "main"): 0.01 if m == "5m" else 0.05}
-    on_all = {r: rows_of(ROOT / f"evals/results/{r}-{m}-history1-tree-on-all-tree") for r in ("games", "main")}
-    run_eps |= {("on-all", "games"): 0.1, ("on-all", "main"): 0.1}
-    stored = {"plain": plain, "hist": hist, "on-all": on_all, "head-results": of_head}
+               ("hist", "games"): 0.002 if m == "5m" else 0.05, ("hist", "main"): 0.01 if m == "5m" else 0.05,
+               ("on-all", "games"): 0.1, ("on-all", "main"): 0.1}
 
     def tree_values(arm, run, keys):
         """The arm's value (White's, 0 to 1) at each key of a stored run; None if the run does not have them all."""
@@ -102,25 +124,17 @@ def collect(m, arms=ARMS, write=True):
         w = [at(src[k], e, run_eps[kind, run]) if k in src else None for k in keys]
         return None if not src or any(x is None for x in w) else np.array([val3(x) for x in w])
 
-    large, whole = load_table("oct_large", model), load_table("oct_whole", model)
-    released = Arms.released(None, large)
+    large, whole = A.table("oct_large", model), A.table("oct_whole", model)
     res = result_white(large)
-    se1, _ = value_losses(released, res)
+    se1, _ = value_losses(released_wdl(large), res)
     base_large = 100 * np.sqrt(se1.mean())
+    offset = Offset(model, whole) if m == "5m" and "offset" in arms else None
 
-    # ---- the one-evaluation arms on a table: White's (win, draw, loss), or None when the arm is not there
     def one_eval(arm, name, table):
+        """White's (win, draw, loss) of a one-evaluation arm on a table, or None when the arm is not there."""
         if arm == "released":
-            return Arms.released(None, table)
-        if not ck(arm).exists():
-            return None
-        if arm.startswith("history"):                      # its base values: the released model's, or those of the model after "-on-"
-            base = model if "-on-" not in arm else f"{model}-{arm.split('-on-')[1]}"
-            need = [name] if name == "oct_whole" else [name, name + "_hist"]
-            return E.tuned(None, arm, name, table) if all(table_path(n, base).exists() for n in need) else None
-        if table_path(name, f"{model}-{arm}").exists():    # more than a head: a table built through the model
-            return E.tuned(None, arm, name, table)
-        return E.tuned(Arms(arm), arm, name, table) if arm.startswith("head-") else None
+            return released_wdl(table)
+        return trained_wdl(arm, name, table, model) if A.available(arm, name, model) else None
 
     # ---- accuracy: change in typical error, with the MSE's interval converted
     def typical(se, se0, game):
@@ -138,18 +152,20 @@ def collect(m, arms=ARMS, write=True):
     def accuracy(arm):
         if arm == "released":
             return f"0 (baseline {base_large:.2f}; {base_main:.2f}†)"
-        if arm == "offset":
-            return None
         if arm.startswith("tree-"):
             v = tree_values(arm, "main", mk)
             if v is None:
                 return None
             d, lo, hi = typical((v - mres) ** 2, mse0, mg)
             return f"{num(d)}† ({num(lo)} to {num(hi)})"
-        w = one_eval(arm, "oct_large", large)
-        if w is None:
+        if arm == "offset":
+            se = None if offset is None else (offset.value(large) - res) ** 2
+        else:
+            w = one_eval(arm, "oct_large", large)
+            se = None if w is None else value_losses(w, res)[0]
+        if se is None:
             return None
-        d, lo, hi = typical(value_losses(w, res)[0], se1, large["game"])
+        d, lo, hi = typical(se, se1, large["game"])
         return f"{num(d)} ({num(lo)} to {num(hi)})"
 
     def policy(arm):
@@ -158,17 +174,15 @@ def collect(m, arms=ARMS, write=True):
         tuned = next((a for a in (arm, arm.split("-on-")[-1]) if a.startswith("all-")), None)
         if tuned is None:
             return "0"
-        t = load_table("oct_large", f"{model}-{tuned}")
-        p = paired(t["top1"] * 100.0, large["top1"] * 100.0, large["game"])
+        p = paired(A.top1(tuned, model) * 100.0, large["top1"] * 100.0, large["game"])
         return f"{num(p['diff'])} ({num(p['diff_ci'][0])} to {num(p['diff_ci'][1])})"
 
-    # ---- one-move step
-    base_step = rows_of(ROOT / "evals/results/step-5m") if m == "5m" else rows_of(DEEP / "evals/results/tail_deep")
+    # ---- one-move step: the policy-weighted average value after the move minus the value before
+    base_step = rows_of(ROOT / "evals/results/step-5m") if m == "5m" else deep_rows("tail_deep")
     step_rows = {"released": base_step}
     for arm in arms:
-        name = None if arm in ("released", "offset", "tree-370", "tree-370-of-head-results") else f"step-{m}-{arm}"
-        if name:
-            step_rows[arm] = rows_of(ROOT / "evals/results" / name)
+        if arm not in ("released", "offset", "tree-370", "tree-370-of-head-results"):
+            step_rows[arm] = rows_of(ROOT / f"evals/results/step-{m}-{arm}")
     have = [a for a in step_rows if len(step_rows[a]) >= 290]
     sk = sorted(k for k in base_step if len(base_step[k]["p"]) > 1 and all(k in step_rows[a] for a in have))
     avg = lambda r, kid: np.dot(r["p"], r[kid]) / sum(r["p"])
@@ -176,42 +190,51 @@ def collect(m, arms=ARMS, write=True):
     def width(arm):
         if arm == "tree-370":                              # measured at eps 0.01, in the released model's rows
             x = np.array([avg(base_step[q], "vd") - base_step[q]["deep"] for q in sk]) * 100
-            return "{:.1f} (tree at eps 0.01)".format(np.subtract(*np.percentile(x, [90, 10])))
+            return f"{width_of(x):.1f} (tree at eps 0.01)"
+        if arm == "tree-370-of-head-results":              # measured at eps 0.01, in the rows of `head-results`
+            r = step_rows.get("head-results")
+            if not r:
+                return None
+            x = np.array([avg(r[q], "vd") - r[q]["deep"] for q in sk]) * 100
+            return f"{width_of(x):.1f} (at about 75)"
+        if arm == "offset":                                # the released rows, the offset applied before and after the move
+            if offset is None:
+                return None
+            # after a move the opponent is to move: the offset applies to the opponent's value
+            x = np.array([np.dot(r["p"], 1 - offset.mover(1 - np.array(r["v1"]), r["kid_pieces"])) / sum(r["p"])
+                          - offset.mover(r["head"], r["pieces"])[0] for r in (base_step[q] for q in sk)]) * 100
+            return f"{width_of(x):.1f}"
         if arm not in have:
             return None
         r = step_rows[arm]
         tree = arm.startswith("tree-")
         x = np.array([avg(r[q], "vd" if tree else "v1") - r[q]["deep" if tree else "head"] for q in sk]) * 100
-        return "{:.1f}".format(np.subtract(*np.percentile(x, [90, 10])))
+        return f"{width_of(x):.1f}"
 
-    # ---- stability over the move played, on the 60 whole games
+    # ---- stability over the move played, on the whole games the tree runs cover
     wid = whole["ids"][whole["game"]]
-    in60 = np.isin(wid, [g["id"] for g in balanced(read_games(OCT_SAMPLE), 60)])
+    in60 = in_tree_games(whole)
     k60 = list(zip(wid[in60].tolist(), whole["ply"][in60].tolist()))
 
     def played(arm):
         if arm.startswith("tree-"):
             v = tree_values(arm, "games", k60)
-            if v is None:
-                return None
-        elif arm == "offset":                              # fitted as in scripts/compare.py: main-run games outside the whole games
-            if m != "5m":
-                return None
-            o, t = Arms("head-results"), load_table("oct_main", model)
-            o.fit(t, ~np.isin(t["ids"][t["game"]], whole["ids"]))
-            v = o.offset_value(whole)[in60]
+        elif arm == "offset":
+            v = None if offset is None else offset.value(whole)[in60]
         else:
             w = one_eval(arm, "oct_whole", whole)
-            if w is None:
-                return None
-            v = value(w)[in60]
+            v = None if w is None else value(w)[in60]
+        if v is None:
+            return None, None
         s = stability_table(v, wid[in60], whole["ply"][in60], with_intervals=False)["all"]
-        return [f"{s['sd']:.1f}", num(s["corr"]), f"{s['share5']:.0f}%"]
+        return f"{s['sd']:.1f}", num(s["corr"])
 
     def cost(arm):
         if not arm.startswith("tree-"):
+            if arm.startswith("tower"):                    # one pass through a model with k of its 8 blocks doubled
+                return f"1 (model {1 + int(arm[5]) / 8:g} times the size)"
             return "1 ‡" if arm.startswith("history") else "1"
-        kind, e = tree_of(arm)
+        _, e = tree_of(arm)
         n = None
         for k in ("hist", "plain"):                        # the same trees either way; whichever run stored this size
             rows = list(stored[k]["main"].values())
@@ -223,42 +246,31 @@ def collect(m, arms=ARMS, write=True):
                 break
         return (f"about {n:.0f}" if n else "about " + arm[5:].split("+")[0].split("-")[0]) + (" ‡" if "+" in arm else "")
 
-    def spec(arm):
-        """(what is trained, weights trained, trained towards), from WHAT or from docs/arms-table.md."""
-        if arm in WHAT or arm in ALSO:
-            a, b, c = (WHAT | ALSO)[arm]
-            return a, b or WEIGHTS[m][arm.startswith("all-")], c
-        r = known[arm]
-        scaled = dict(zip(WEIGHTS["5m"], WEIGHTS[m]))      # the head's and the model's counts; the small heads are the same size
-        return r[1], scaled.get(r[2], r[2] if r[2] in ("0", "3", "707") or m == "5m" else ""), r[3]
+    def weights(arm):
+        """Weights trained: the head's and the model's counts are this model's; the small heads are the same size."""
+        w = ARMS[arm][1]
+        return w if m == "5m" else dict(zip(WEIGHTS["5m"], WEIGHTS[m])).get(w, w if w in ("0", "3", "707") else "")
 
-
-    out = [f"# The main arms of the {m.upper()} model", "",
-           f"Generated by `python scripts/main_arms.py {m}`. October 2026 games. One-move step on {len(sk)} positions; accuracy on "
-           f"{len(res):,} positions, or on {len(mk):,} where marked †; change over the move played on 60 whole games.", "",
-           "| Arm | What is trained | Weights trained | Trained towards | Inference cost per position | Value stability: one-move step width "
-           "(points; ideal 0) | Value accuracy: change in typical error from `released`, points (95% interval) | Policy accuracy: change "
-           "in top-1 from `released`, points (95% interval) |", "| --- | --- | --- | --- | --- | --- | --- | --- |"]
-    second = ["| Arm | Inference cost per position | Change per move, sd (points) | Correlation of successive changes | Changes of 5 points or more |",
-              "| --- | --- | --- | --- | --- |"]
-    data = []
+    cells = {}
     for arm in arms:
-        acc, w, pl = accuracy(arm), width(arm), played(arm)
-        if acc is None and w is None and pl is None:
+        acc, w, (sd, corr) = accuracy(arm), width(arm), played(arm)
+        if acc is None and w is None and sd is None:
             continue
-        what, weights, towards = spec(arm)
-        label = "`released` (baseline)" if arm == "released" else f"`{arm}`"
-        out.append(f"| {label} | {what} | {weights} | {towards} | {cost(arm)} | {w or 'not yet'} | {acc or 'not yet'} | "
-                   f"{policy(arm) if acc else 'not yet'} |")
-        data.append({"arm": arm, "label": label, "what": what, "weights": weights, "cost": cost(arm), "width": w, "acc": acc,
-                     "policy": policy(arm) if acc else None, "sd": pl and pl[0], "corr": pl and pl[1], "share5": pl and pl[2]})
-        if pl:
-            second.append(f"| {label} | {cost(arm)} | {pl[0]} | {pl[1]} | {pl[2]} |")
-    out += ["", "## Change of the value over the move played", ""] + second
-    if write:
-        (ROOT / f"results/main-arms-{m}.md").write_text("\n".join(out) + "\n")
-        print("\n".join(out))
-    return data
+        cells[arm] = {"label": "`released` (baseline)" if arm == "released" else f"`{arm}`", "what": describe(arm),
+                      "weights": weights(arm), "cost": cost(arm), "width": w, "acc": acc,
+                      "policy": policy(arm) if acc else None, "sd": sd, "corr": corr}
+    return cells
+
+
+def number(cell: str) -> float | None:
+    """The first number of a cell ("about 370", "−0.43† (−0.54 to −0.32)", "1.9 (at about 75)"); None if it has none."""
+    m = re.search(r"[−+-]?\d+(?:\.\d+)?", cell.replace(",", ""))
+    return None if m is None else float(m.group().replace("−", "-"))
+
+
+def shade(colour: str, t: float) -> str:
+    """Red or green, more opaque the larger t in [0, 1]; white (no colour) at 0."""
+    return "" if t < 0.02 else f"hsla({0 if colour == 'red' else 130}, 75%, 45%, {0.6 * min(t, 1.0):.2f})"
 
 
 GROUPS = [("weights", "Weights trained"), ("cost", "Inference cost per position"), ("width", "One-move step width (points; ideal 0)"),
@@ -267,15 +279,13 @@ GROUPS = [("weights", "Weights trained"), ("cost", "Inference cost per position"
 BETTER = {"acc": -1, "policy": +1}                         # the sign of a change that is an improvement
 
 
-def render(marker, arms, cells, groups):
-    """A coloured HTML table of `arms` (rows) by `groups` (measures, a 5M and a 79M cell each) between the markers
-    `marker` of docs/results.md.
+def render(arms: list[str], cells: dict, groups: list) -> str:
+    """A coloured HTML table of `arms` (rows) by `groups` (measures, a 5M and a 79M cell each).
 
     One colour scale per measure, shared by the two models. Cost: redder is more expensive (log scale). The three
     stability measures: green at the smallest size, white halfway, red at the largest. The two accuracy changes:
     green for better and red for worse, only where the 95% interval is clear of zero.
     """
-    models = ["5m", "79m"]
     code = lambda s: re.sub(r"`([^`]*)`", r"<code>\1</code>", s)
     plain = ("what", "weights")                            # text, no colour
     shared = ("what", "cost")                              # shown once, for both models
@@ -286,7 +296,7 @@ def render(marker, arms, cells, groups):
 
     span = {}
     for k, _ in groups:
-        v = [] if k in plain else [x for m in models for a in arms if (x := size(k, m, a)) is not None]
+        v = [] if k in plain else [x for m in MODELS for a in arms if (x := size(k, m, a)) is not None]
         span[k] = (min(v), max(v)) if v else None
 
     def colour(k, m, a):
@@ -309,69 +319,33 @@ def render(marker, arms, cells, groups):
                                                                  for k, h in groups) + "</tr>",
            "<tr>" + "<th>5M</th><th>79M</th>" * sum(k not in shared for k, _ in groups) + "</tr>"]
     for a in arms:
-        if not any(a in cells[m] for m in models):
+        if not any(a in cells[m] for m in MODELS):
             continue
-        row = f"<td>{code(next(cells[m][a]['label'] for m in models if a in cells[m]))}</td>"
+        row = f"<td>{code(next(cells[m][a]['label'] for m in MODELS if a in cells[m]))}</td>"
         for k, _ in groups:
             if k in shared:                                # the same for both models, or each with its model's name
-                t = {m: cells[m][a][k] for m in models if a in cells[m]}
+                t = {m: cells[m][a][k] for m in MODELS if a in cells[m]}
                 text = next(iter(t.values())) if len(set(t.values())) == 1 or k == "what" else ", ".join(f"{v} ({m.upper()})" for m, v in t.items())
                 row += td(text, max((colour(k, m, a) for m in t), key=len))
                 continue
-            for m in models:
-                if a not in cells[m] or cells[m][a][k] in (None, "not measured"):
+            for m in MODELS:
+                if a not in cells[m] or cells[m][a][k] is None:
                     row += "<td></td>"                     # not run on this model, or not measured
                 else:
                     row += td(cells[m][a][k], colour(k, m, a))
         out.append(f"<tr>{row}</tr>")
-    out.append("</table>")
-    doc = ROOT / "docs/results.md"
-    s = doc.read_text()
-    i, j = s.index(f"<!-- {marker}:start"), s.index(f"<!-- {marker}:end -->")
-    i = s.index("\n", i) + 1
-    doc.write_text(s[:i] + "\n".join(out) + "\n" + s[j:])
-    print(f"{marker}: {sum(any(a in cells[m] for m in models) for a in arms)} arms -> {doc}")
+    return "\n".join(out + ["</table>"])
 
 
-def describe(arm, row, what):
-    """One line on an arm for the table of every arm: what is trained and towards what; for a
-    tree, its eps and the value at its nodes. `row` is the arm's row of docs/arms-table.md, if it has one."""
-    if arm == "released":
-        return "model as released"
-    if arm.startswith("tree-"):
-        kind, e = tree_of(arm)
-        inside = {"plain": "", "hist": ", with `history1-tree` at every node", "head-results": ", with `head-results` at every node",
-                  "on-all": ", with `history1-tree-on-all-tree` at every node"}[kind]
-        return f"deep value tree{' of `all-tree`' if kind == 'on-all' else ''} at eps {e}{inside}"
-    towards = row[3] if row else (WHAT | ALSO)[arm][2]
-    what = re.sub(r"^(the|a|an) ", "", what)               # no leading article
-    return what + (f", trained towards {towards}" if towards else "")
-
-
-def both():
-    """The main arms, then every arm of docs/arms-table.md (plus the main arms that are not in it), on the two models."""
-    models = ["5m", "79m"]
-    render("models-table", ARMS, {m: {r["arm"]: r for r in collect(m)} for m in models}, GROUPS)
-    known = table_rows()
-    arms = list(known)
-    for a in ARMS:                                         # an arm run on 79M only goes after the one before it in ARMS
-        if a not in arms:
-            arms.insert(arms.index(ARMS[ARMS.index(a) - 1]) + 1, a)
-    arms += list(ALSO)
-    cells = {m: {r["arm"]: r for r in collect(m, arms, write=False)} for m in models}
-    for a, r in cells["5m"].items():                       # the published 5M cells
-        if a in known:
-            k = known[a]
-            r.update(what=k[1], weights=k[2], cost=k[5], width=k[7], acc=k[8], policy=k[9])
-    for m in models:
-        for a, r in cells[m].items():
-            r["what"] = describe(a, known.get(a), r["what"])
-    for m in models:                                       # the step measured at eps 0.01 belongs to `tree-75`, not the full tree
-        c = cells[m]
-        if "tree-75" in c and "tree-370" in c and "eps 0.01" in (c["tree-370"]["width"] or ""):
+def tables() -> dict:
+    """{marker: the table}: the main arms, and every arm, on the two models."""
+    cells = {m: collect(m, list(ARMS)) for m in MODELS}
+    main = render(MAIN, cells, GROUPS)                     # here the full tree carries the step measured at eps 0.01
+    for c in cells.values():                               # in the table of every arm that step belongs to `tree-75`
+        if "tree-370" in c and "tree-75" in c and c["tree-370"]["width"]:
             c["tree-75"]["width"], c["tree-370"]["width"] = c["tree-370"]["width"].split(" ")[0], None
-    render("models-all", arms, cells, [("what", "Description")] + GROUPS)
+    return {"models-table": main, "models-all": render(list(ARMS), cells, [("what", "Description")] + GROUPS)}
 
 
 if __name__ == "__main__":
-    both() if sys.argv[1] == "both" else collect(sys.argv[1])
+    write(tables())

@@ -1,4 +1,4 @@
-"""The `all-*` arms (step 7): train ALL weights of a model, on the policy and the value together.
+"""The `all-*` arms: train every weight of a model, on the policy and the value together.
 
 Board states: the September ones of the games fully labelled with a deep value (--labels), a tenth of the games
 held out. The policy loss is cross-entropy on the move played, over the legal moves. The value loss is

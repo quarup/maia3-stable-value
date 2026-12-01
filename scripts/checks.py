@@ -1,4 +1,4 @@
-"""The five checks of docs/plan.md, step 4. Each prints what it measured and PASS or FAIL.
+"""The five checks to pass before any trained result is reported. Each prints what it measured and PASS or FAIL.
 
     python scripts/checks.py                                   # all five
     python scripts/checks.py encoding labels                   # some

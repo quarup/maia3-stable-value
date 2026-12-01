@@ -1,4 +1,4 @@
-"""The three measures of docs/plan.md: stability along whole games, value accuracy against results, policy accuracy.
+"""The measures: stability of the value along whole games, its accuracy against game results, and the piece-count offset.
 
 Values here are White's win + draw / 2, between 0 and 1, unless a name says "mover". Probabilities are
 (win, draw, loss) for White, the order of the maia3-deep-value result files.
@@ -101,11 +101,6 @@ def paired(x: np.ndarray, base: np.ndarray | None, game: np.ndarray, n: int = N_
         out["diff"] = (x - base).mean()
         out["diff_ci"] = tuple(np.percentile(sd[pick].sum(1) / cnt[pick].sum(1), [2.5, 97.5]))
     return out
-
-
-def mover_bias(wdl: np.ndarray, result: np.ndarray, white_to_move: np.ndarray) -> np.ndarray:
-    """Per board state, in points: how far the estimate over-rates the player to move."""
-    return np.where(white_to_move, 1, -1) * (value(wdl) - result) * 100
 
 
 # --- `offset`: the fitted piece-count offset ----------------------------------------------------------------------

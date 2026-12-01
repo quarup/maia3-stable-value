@@ -1,7 +1,7 @@
 """Cache the 64 square vectors (the body's output, before the mean) for the labelled training board states.
 
 The `squares-*` arms read the squares, which the feature tables do not hold. This writes them, as float16, for the rows of the
-`train` table that scripts/label_deep.py takes first (the same fixed game order), to data/cache/squares/:
+`train` table that scripts/label_deep.py takes first (finetune.data.labelled_rows), to data/cache/squares/:
 
     train_5m_<n>.f16   (n, 64, d) float16, memory-mapped         train_5m_<n>.rows.npy   their row numbers in the table
 
@@ -11,19 +11,14 @@ The `squares-*` arms read the squares, which the feature tables do not hold. Thi
 from __future__ import annotations
 
 import argparse
-import json
-import sys
 import time
 
 import numpy as np
 import torch
 
-from finetune import CACHE, ROOT
-from finetune.data import encode_game, load_table
+from finetune import CACHE
+from finetune.data import encode_game, label_order, labelled_rows, load_table, read_games
 from finetune.model import load_maia
-
-sys.path.insert(0, str(ROOT / "scripts"))
-from label_deep import picked  # noqa: E402
 
 SQ = CACHE / "squares"
 
@@ -43,17 +38,9 @@ def main():
     ap.add_argument("--before", type=int, default=0, help="k: cache the input of the last k blocks, not the body's output")
     a = ap.parse_args()
     table = load_table("train", a.model)
-    picks = picked(table, a.states)
-    ids = table["ids"]
-    want = {str(ids[g]) for g, _ in picks}
-    games = {}
-    for line in open(CACHE / "games_2026-09.jsonl"):
-        g = json.loads(line)
-        if g["id"] in want:
-            games[g["id"]] = g
-    row_of = {(g, t): n for n, (g, t) in enumerate(zip(table["game"].tolist(), table["ply"].tolist()))}
-    jobs = [(g, plies) for g, plies in picks]
-    rows = np.array([row_of[(g, t)] for g, plies in jobs for t in plies])
+    games = read_games(CACHE / "games_2026-09.jsonl")
+    jobs = [(games[g], plies) for g, plies in label_order(games, a.states)]
+    rows = labelled_rows(table, games, a.states)
     n, d = len(rows), table["feat"].shape[1]
     SQ.mkdir(parents=True, exist_ok=True)
     f_sq, f_rows = paths(a.model, a.states, a.before)
@@ -83,7 +70,7 @@ def main():
 
     last = t0
     for i, (g, plies) in enumerate(jobs):
-        buf.append(encode_game(games[str(ids[g])], [(t, 0) for t in plies]))
+        buf.append(encode_game(g, [(t, 0) for t in plies]))
         if len(buf) >= 400:
             flush()
             if time.time() - last > 60:

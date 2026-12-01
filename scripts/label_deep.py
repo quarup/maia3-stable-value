@@ -1,8 +1,8 @@
-"""Step 6: label September training board states with the deep value of the released model (the targets of every `*-tree` arm).
+"""Label September training board states with the deep value of a model: the targets of every `*-tree` arm.
 
 The board states are the rows of the `train` table (finetune.data.plies_train of every September game). Games
-are taken in one fixed shuffled order (seed 6) until --states rows are covered, every row of a game together; a
-smaller --states therefore labels a subset of a larger one, and the validation games (finetune.train.is_val) are
+are taken in one fixed shuffled order (finetune.data.label_order) until --states rows are covered, every row of
+a game together; a smaller --states therefore labels a subset of a larger one, and the validation games (finetune.train.is_val) are
 a tenth of either. Rows, one per board state, in data/cache/deep_labels/<name>.jsonl:
 
     {"game", "ply", "deep": [win, draw, loss], "zero_hop": [...], "nodes"}        triples are for White
@@ -22,30 +22,15 @@ from __future__ import annotations
 
 import argparse
 import json
-import random
 import time
 
 import chess
 from deep_value import DeepValue
 from finetune import CACHE
-from finetune.data import label_files, plies_train, read_games, read_labels
+from finetune.data import label_files, label_order, read_games, read_labels
 from finetune.model import load_maia
 
 LABELS = CACHE / "deep_labels"
-
-
-def picked(games: list[dict], states: int) -> list[tuple[int, list[int]]]:
-    """(game index, its training plies) in the fixed order, until `states` rows are covered."""
-    by_game = {i: [t for t, _ in plies_train(g)] for i, g in enumerate(games)}
-    order = sorted(i for i, p in by_game.items() if p)
-    random.Random(6).shuffle(order)
-    out, n = [], 0
-    for g in order:
-        if n >= states:
-            break
-        out.append((g, by_game[g]))
-        n += len(by_game[g])
-    return out
 
 
 def main():
@@ -62,7 +47,7 @@ def main():
     ap.add_argument("--minutes", type=float, help="stop after this long (a speed test)")
     a = ap.parse_args()
     all_games = read_games(CACHE / "games_2026-09.jsonl")
-    picks = picked(all_games, a.states)
+    picks = label_order(all_games, a.states)
     games = {all_games[g]["id"]: all_games[g] for g, _ in picks}
     LABELS.mkdir(parents=True, exist_ok=True)
     out = LABELS / (f"{a.name}.part-{a.part}.jsonl" if a.part else f"{a.name}.jsonl")

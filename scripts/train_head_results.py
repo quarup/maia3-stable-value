@@ -1,9 +1,9 @@
 """`head-results`: train the 5M value head on game results from cached features, and save one full checkpoint.
 
 Runs the main setting and a few variants (each takes seconds to minutes), writes every head to
-checkpoints/ as a full checkpoint, and the validation history to logs/train_head_results.json. The main setting is the
-plan's: both head layers, AdamW at 1e-4, all board states (late ones included), early stopping on September
-validation games.
+checkpoints/ as a full checkpoint, and the validation history to logs/train_head_results.json. The main setting:
+both head layers, AdamW at 1e-4, all board states (late ones included), early stopping on September validation
+games.
 
     python scripts/train_head_results.py
 """
@@ -35,7 +35,7 @@ def main():
           f"late {np.mean(t['late']):.0%}, oversampled draws {np.mean(t['stratum'] == 1):.0%}")
     log = {}
     for name, kw in VARIANTS.items():
-        print(f"{name}: {kw or 'plan defaults'}", flush=True)
+        print(f"{name}: {kw or 'defaults'}", flush=True)
         head, hist = train_head(t, MODEL, **kw)
         p = save_checkpoint(MODEL, head, CHECKPOINTS / f"{MODEL}-value-{name}.pt")
         best = min(hist, key=lambda r: r["ce"])

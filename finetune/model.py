@@ -1,8 +1,7 @@
-"""Loading and saving: a fine-tuned checkpoint is the released state dict with the value head's layers replaced."""
+"""Loading and saving: a checkpoint here is the released state dict with trained tensors replaced or added."""
 
 from __future__ import annotations
 
-import types
 from pathlib import Path
 
 import torch
@@ -33,8 +32,9 @@ def released_state(model: str) -> dict:
 
 def save_checkpoint(model: str, head: dict | None, path, squares: dict | None = None, tower: dict | None = None,
                     history: dict | None = None, base=None) -> Path:
-    """Write one full checkpoint: every released tensor, with the four value-head tensors taken from `head` (if
-    given), and the tensors of a squares path (finetune/squares.py, the `squares-*` arms) added under "value_squares."."""
+    """Write one full checkpoint: every tensor of the released model (or of the checkpoint `base`), with the four
+    value-head tensors taken from `head` if given, and the tensors of an added part under its own prefix: a squares
+    path (finetune/squares.py), a value tower (finetune/tower.py) or a history head (finetune/history.py)."""
     state = released_state(model) if base is None else torch.load(base, map_location="cpu", weights_only=True)
     for k, v in (history or {}).items():                     # a history head (finetune/history.py), on top of `base`
         state[HISTORY + k] = v.detach().to("cpu").clone()
@@ -92,5 +92,3 @@ def head_state(m: torch.nn.Module) -> dict:
     return {"fc_value_hid.weight": m[0].weight.data, "fc_value_hid.bias": m[0].bias.data,
             "fc_value.weight": m[2].weight.data, "fc_value.bias": m[2].bias.data}
 
-
-__all__ = ["HEAD_KEYS", "released_state", "save_checkpoint", "load_maia", "head_module", "head_state", "types"]

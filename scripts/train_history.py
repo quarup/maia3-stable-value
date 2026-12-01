@@ -14,20 +14,16 @@ from __future__ import annotations
 import argparse
 import copy
 import json
-import sys
 
 import numpy as np
 import torch
 import torch.nn.functional as F
 
 from finetune import CHECKPOINTS, ROOT
-from finetune.data import HIST, load_table
+from finetune.data import HIST, load_table, soft_targets
 from finetune.history import HistoryHead, inputs, lookup, to_state
 from finetune.model import save_checkpoint
 from finetune.train import split
-
-sys.path.insert(0, str(ROOT / "scripts"))
-from train_head_tree import soft_targets  # noqa: E402
 
 MODEL = "maia3-5m"
 # name: (weight of the game result in the loss, board states of history, does it read the 256 features)
