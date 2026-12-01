@@ -22,7 +22,7 @@ import numpy as np
 import torch
 
 from finetune import CACHE, CHECKPOINTS, DEEP, OCT_SAMPLE
-from finetune.data import Forward, encoded_chunks, load_table, read_games
+from finetune.data import Forward, encoded_chunks, load_table, read_games, table_path
 from finetune.model import HEAD_KEYS, head_module, load_maia, released_state
 from finetune.train import is_val
 
@@ -105,7 +105,7 @@ def check_features(a):
     """The released head on the cached features against the value logits the model itself produced."""
     head = head_module(released_state(a.model)).double()
     worst = 0.0
-    names = [n for n in ("train", "oct_large", "oct_main", "oct_whole") if (CACHE / f"{n}_5m.npz").exists()]
+    names = [n for n in ("train", "oct_large", "oct_main", "oct_whole") if table_path(n, a.model).exists()]
     for name in names:
         t = load_table(name, a.model)
         with torch.no_grad():
@@ -118,7 +118,7 @@ def check_features(a):
 def check_policy(a):
     """State dicts differ only in the four value-head tensors, or add tensors of a value-only path (the squares path of
     the `squares-*` arms, the value tower of the `tower*` arms) and change none; policy logits are identical on real inputs."""
-    ck = a.checkpoint or CHECKPOINTS / "maia3-5m-value-head-results.pt"
+    ck = a.checkpoint or CHECKPOINTS / f"{a.model}-value-head-results.pt"
     new = torch.load(ck, map_location="cpu", weights_only=True)
     old = released_state(a.model)
     added = sorted(k for k in new if k not in old)

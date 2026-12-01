@@ -83,9 +83,9 @@ def plies_train(game: dict, k_uniform: int = 2, k_late: int = 2) -> list[tuple[i
 HIST = 8          # how many earlier board states of the game a history head may see (finetune/history.py)
 
 
-def _before(plies: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    """The up to HIST board states before each of `plies` (stratum 2): where the value's history is read."""
-    return [(s, 2) for s in sorted({t - j for t, _ in plies for j in range(1, HIST + 1) if t - j >= 0})]
+def _before(plies: list[tuple[int, int]], back: int = HIST) -> list[tuple[int, int]]:
+    """The up to `back` board states before each of `plies` (stratum 2): where the value's history is read."""
+    return [(s, 2) for s in sorted({t - j for t, _ in plies for j in range(1, back + 1) if t - j >= 0})]
 
 
 def plies_train_hist(game: dict) -> list[tuple[int, int]]:
@@ -100,8 +100,14 @@ def plies_eval_hist(game: dict) -> list[tuple[int, int]]:
     return _before(plies_eval(game))
 
 
+def _one_back(plies):          # a named function, so worker processes can find it
+    return lambda game: _before(plies(game), 1)
+
+
 MODES = {"all": plies_all, "eval": plies_eval, "uniform": plies_uniform, "train": plies_train,
-         "train_hist": plies_train_hist, "uniform_hist": plies_uniform_hist, "eval_hist": plies_eval_hist}
+         "train_hist": plies_train_hist, "uniform_hist": plies_uniform_hist, "eval_hist": plies_eval_hist,
+         # the same with only the board state one ply before (enough for the `history1-*` arms, an eighth of the cost)
+         "train_hist1": _one_back(plies_train), "uniform_hist1": _one_back(plies_uniform), "eval_hist1": _one_back(plies_eval)}
 
 
 # --- one game -> arrays ---------------------------------------------------------------------------------

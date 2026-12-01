@@ -146,6 +146,10 @@ Step 7c, done on 30 November 2026: the tree with `history1-tree` at its nodes (`
 
 Repeat the winning arm on the 79M model. Head-only fits the Mac (about 65 minutes per million board states of forward passes). A whole-model fine-tune runs at 62 positions a second there, so 5 million positions is about 22 hours; use a Colab GPU for that.
 
+## Backlog
+
+- **Weight of the value loss in `all-*` (asked 30 November 2026). Done on 79M the same day**: `all-tree-w0.1` against `all-tree`, in the first section of [results.md](results.md). The weight makes no measurable difference to the value or the policy. Not run on 5M.
+
 ## Risks
 
 - **The cause of the lean is unknown** ([findings.md](findings.md), section 4). If `head-results` still leans after training on results that include late-game board states, look at the training signal before scaling up.

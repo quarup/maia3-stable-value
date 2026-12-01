@@ -100,25 +100,27 @@ def train(t: dict, hist, ok, mix: float, k: int, use_feat: bool, lr=1e-3, batch=
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--base", help="tag of a fine-tuned base checkpoint (checkpoints/maia3-5m-value-<tag>.pt) and of its tables")
+    ap.add_argument("--base", help="tag of a fine-tuned base checkpoint (checkpoints/<model>-value-<tag>.pt) and of its tables")
     ap.add_argument("--only", nargs="*")
+    ap.add_argument("--model", default=MODEL)
+    ap.add_argument("--labels", default="eps0.05")
     a = ap.parse_args()
-    model = MODEL if a.base is None else f"{MODEL}-{a.base}"
+    model = a.model if a.base is None else f"{a.model}-{a.base}"
+    todo = {n: v for n, v in VARIANTS.items() if not a.only or n in a.only}
+    back = max(k for _, k, _ in todo.values())                     # how far back the *_hist table must reach
     full = load_table("train", model)
-    t = labelled(full, soft_targets(full, "eps0.05"))
-    hist, ok = lookup(t, load_table("train_hist", model))
-    print(f"{len(t['ply'])} labelled board states; history found for {ok.mean(0).round(3).tolist()} of them at 1 to {HIST} plies back", flush=True)
-    logf = ROOT / "logs" / "train_history.json"
+    t = labelled(full, soft_targets(full, a.labels))
+    hist, ok = lookup(t, load_table("train_hist", model), back)
+    print(f"{len(t['ply'])} labelled board states; history found for {ok.mean(0).round(3).tolist()} of them at 1 to {back} plies back", flush=True)
+    logf = ROOT / "logs" / ("train_history.json" if a.model == MODEL else f"train_history-{a.model.replace('maia3-', '')}.json")
     log = json.loads(logf.read_text()) if logf.exists() else {}
-    for name, (mix, k, use_feat) in VARIANTS.items():
-        if a.only and name not in a.only:
-            continue
+    for name, (mix, k, use_feat) in todo.items():
         out = name if a.base is None else f"{name}-on-{a.base}"
         print(out, flush=True)
         state, h = train(t, hist, ok, mix, k, use_feat)
         best = min(h, key=lambda r: r["loss"])
-        p = save_checkpoint(MODEL, None, CHECKPOINTS / f"{MODEL}-value-{out}.pt", history=state,
-                            base=None if a.base is None else CHECKPOINTS / f"{MODEL}-value-{a.base}.pt")
+        p = save_checkpoint(a.model, None, CHECKPOINTS / f"{a.model}-value-{out}.pt", history=state,
+                            base=None if a.base is None else CHECKPOINTS / f"{a.model}-value-{a.base}.pt")
         print(f"   best epoch {best['epoch']} of {len(h) - 1}: gap to deep val {best['gap_abs']:.2f} (start {h[0]['gap_abs']:.2f}); "
               f"result CE {best['ce_result']:.5f} (start {h[0]['ce_result']:.5f}) -> {p}", flush=True)
         log[out] = {"best_epoch": best["epoch"], "history": h}

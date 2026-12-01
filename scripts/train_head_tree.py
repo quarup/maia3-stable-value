@@ -8,11 +8,11 @@ full checkpoint and its validation history to logs/train_head_tree.json.
 
 from __future__ import annotations
 
+import argparse
 import json
+import sys
 
 import numpy as np
-
-import sys
 
 from finetune import CACHE, CHECKPOINTS, ROOT
 from finetune.data import load_table, read_games, read_labels
@@ -55,28 +55,36 @@ def soft_targets(table: dict, name: str, states: int | None = None) -> np.ndarra
 
 
 def main():
-    t = load_table("train", MODEL)
-    small, full = soft_targets(t, "eps0.05", 100000), soft_targets(t, "eps0.002")
-    has_small, has_full = ~np.isnan(small[:, 0]), ~np.isnan(full[:, 0])
-    variants = {
-        "head-tree": dict(soft=small, **LONG),                                    # the arm reported in the table
-        "head-mix": dict(soft=small, mix=0.5, **LONG),                     # half the loss on the game result
-        "head-tree-lr1e-3": dict(soft=small, lr=1e-3, **LONG),
-        "head-results-100k": dict(rows=has_small, **LONG),                           # control: game results, the same rows
-    }
-    if has_full.any():
-        variants["head-tree-20k"] = dict(soft=np.where(has_full[:, None], small, np.nan), **LONG)      # small tree, the full tree's rows
-        variants["head-tree370-20k"] = dict(soft=full, **LONG)                                       # full tree
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default=MODEL)
+    ap.add_argument("--labels", help="for another model than 5M: its label set; only `head-tree` is trained, on every label")
+    a = ap.parse_args()
+    t = load_table("train", a.model)
+    if a.labels:
+        variants = {"head-tree": dict(soft=soft_targets(t, a.labels), **LONG)}
+    else:
+        small, full = soft_targets(t, "eps0.05", 100000), soft_targets(t, "eps0.002")
+        has_small, has_full = ~np.isnan(small[:, 0]), ~np.isnan(full[:, 0])
+        variants = {
+            "head-tree": dict(soft=small, **LONG),                                    # the arm reported in the table
+            "head-mix": dict(soft=small, mix=0.5, **LONG),                     # half the loss on the game result
+            "head-tree-lr1e-3": dict(soft=small, lr=1e-3, **LONG),
+            "head-results-100k": dict(rows=has_small, **LONG),                           # control: game results, the same rows
+        }
+        if has_full.any():
+            variants["head-tree-20k"] = dict(soft=np.where(has_full[:, None], small, np.nan), **LONG)      # small tree, the full tree's rows
+            variants["head-tree370-20k"] = dict(soft=full, **LONG)                                       # full tree
+    logf = ROOT / "logs" / ("train_head_tree.json" if a.model == MODEL else f"train_head_tree-{a.model.replace('maia3-', '')}.json")
     log = {}
     for name, kw in variants.items():
         print(f"{name}", flush=True)
-        head, hist = train_head(t, MODEL, **kw)
-        p = save_checkpoint(MODEL, head, CHECKPOINTS / f"{MODEL}-value-{name}.pt")
+        head, hist = train_head(t, a.model, **kw)
+        p = save_checkpoint(a.model, head, CHECKPOINTS / f"{a.model}-value-{name}.pt")
         best = min(hist, key=lambda r: r["ce"])
         print(f"   best epoch {best['epoch']} of {len(hist) - 1} -> {p}", flush=True)
         log[name] = {"best_epoch": best["epoch"], "history": [{k: float(v) for k, v in r.items()} for r in hist]}
-    (ROOT / "logs").mkdir(exist_ok=True)
-    (ROOT / "logs" / "train_head_tree.json").write_text(json.dumps(log, indent=1))
+    logf.parent.mkdir(exist_ok=True)
+    logf.write_text(json.dumps(log, indent=1))
 
 
 if __name__ == "__main__":

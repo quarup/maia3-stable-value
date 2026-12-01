@@ -42,9 +42,11 @@ def labelled_games(labels: str = "eps0.05") -> list[dict]:
             if g["id"] in ids and all((g["id"], t) in have for t, _ in plies_train(g))]
 
 
+OPTS = {"labels": "eps0.05"}          # the label set whose games `train_hist` covers (--labels)
+
 SPECS = {
     # the up to 8 board states before each row of the table of the same name, value logits only (finetune/history.py)
-    "train_hist": (labelled_games, "train_hist"),
+    "train_hist": (lambda: labelled_games(OPTS["labels"]), "train_hist"),
     "oct_large_hist": (lambda: read_games(CACHE / "games_2026-10.jsonl"), "uniform_hist"),
     "oct_main_hist": (lambda: read_games(OCT_SAMPLE), "eval_hist"),
     "train": (lambda: read_games(CACHE / "games_2026-09.jsonl"), "train"),
@@ -65,12 +67,18 @@ def main():
     ap.add_argument("--tag", help="suffix of the table files when --checkpoint is given")
     ap.add_argument("--device", default="mps")
     ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--labels", default=OPTS["labels"], help="the label set whose games `train_hist` covers")
+    ap.add_argument("--one-back", action="store_true",
+                    help="*_hist tables hold only the board state one ply before each row, not eight (for `history1-*` arms)")
     a = ap.parse_args()
+    OPTS["labels"] = a.labels
     maia = load_maia(a.model, device=a.device, checkpoint=a.checkpoint)
     model = a.model if a.checkpoint is None else f"{a.model}-{a.tag}"
     for name in a.tables:
         games, mode = SPECS[name]
         games = games()
+        if a.one_back and name.endswith("_hist"):
+            mode += "1"
         print(f"{name}: {len(games)} games, mode {mode}, {maia.name}", flush=True)
         p = save_table(build_table(games, mode, maia, workers=a.workers, feat=not name.endswith("_hist")), name, model)
         print(f"   -> {p}", flush=True)
