@@ -209,7 +209,7 @@ The one-move step is on 299 board states, the two change-per-move columns on 60 
 ## Training the head on game results (`head-results`)
 
 - **The lean is gone.** Mover bias against game results from ply 60 on falls from +4.1 to +0.4 points (nobody short of time) and to −0.4 (late). The risk in findings section 4, that a fine-tune reproduces the lean, did not happen.
-- **Most of the zig-zag stays.** The correlation of successive changes goes from −0.65 to −0.45. From ply 60 on the one-move step is re-centred (median −8.5 to −1.0) but hardly narrower (17.6 to 15.2 points wide, on 1,844 board states). Before ply 60 nothing changes.
+- **Most of the zig-zag stays.** The correlation of successive changes goes from −0.65 to −0.45. From ply 60 on the one-move step is re-centred (median −8.5 to −1.0) but hardly narrower (17.7 to 15.2 points wide, on 1,844 board states). Before ply 60 nothing changes.
 - **It is no better than three numbers.** The piece-count offset (`offset`) lands in the same place on every stability measure.
 - **Accuracy is about the same**, slightly better overall. The gain is in late positions (cross-entropy −0.043 after a player was under 30 seconds). Before ply 60 it is very slightly worse (MSE ×1000 +0.17).
 - **The deep value does not care which head is at its leaves.** `tree-370-of-head-results` against `tree-370`: MSE ×1000 −0.15 (−0.40 to +0.11).
