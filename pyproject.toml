@@ -1,5 +1,5 @@
 [project]
-name = "maia3-fine-tune"
+name = "maia3-stable-value"
 version = "0.1.0"
 description = "Fine-tuning the Maia-3 value head, compared against the deep value of maia3-deep-value"
 readme = "README.md"

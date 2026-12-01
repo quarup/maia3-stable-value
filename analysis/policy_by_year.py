@@ -1,6 +1,6 @@
 """Policy accuracy of a released checkpoint along whole games, per games file: is there drift by year?
 
-    MODEL=maia3-5m PYTHONPATH=. python ../maia3-fine-tune/analysis/policy_by_year.py FILE.jsonl ...
+    MODEL=maia3-5m PYTHONPATH=. python ../maia3-stable-value/analysis/policy_by_year.py FILE.jsonl ...
 """
 import json, os, sys, numpy as np, chess
 from deep_value import Maia

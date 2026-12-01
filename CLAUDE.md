@@ -1,4 +1,4 @@
-# maia3-fine-tune
+# maia3-stable-value
 
 Experiment: does fine-tuning the Maia-3 value head remove the move-to-move zig-zag of its value, compared with the tree of `maia3-deep-value`?
 

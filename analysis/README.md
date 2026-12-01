@@ -6,9 +6,9 @@ They read the stored results of `maia3-deep-value` by relative path, so run them
 
 ```
 cd ../maia3-deep-value
-python ../maia3-fine-tune/analysis/outcome_bias_by_stage.py
-MODEL=maia3-5m PYTHONPATH=. python ../maia3-fine-tune/analysis/lean_by_year.py \
-    ../maia3-fine-tune/data/samples/games_2024-06.jsonl evals/data/games.jsonl
+python ../maia3-stable-value/analysis/outcome_bias_by_stage.py
+MODEL=maia3-5m PYTHONPATH=. python ../maia3-stable-value/analysis/lean_by_year.py \
+    ../maia3-stable-value/data/samples/games_2024-06.jsonl evals/data/games.jsonl
 ```
 
 | Script | Needs the model | What it measures | Section of the findings |

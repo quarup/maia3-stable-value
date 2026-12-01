@@ -1,4 +1,4 @@
-# maia3-fine-tune
+# maia3-stable-value
 
 An experiment: can fine-tuning the [Maia-3](https://github.com/CSSLab/maia3) value head remove the move-to-move zig-zag that [maia3-deep-value](https://github.com/quarup/maia3-deep-value) removes with a tree of lookahead?
 
