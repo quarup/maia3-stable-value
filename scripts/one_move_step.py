@@ -89,15 +89,17 @@ def main():
     ap.add_argument("--positions", type=int, default=300)
     ap.add_argument("--eps", type=float, default=0.01)
     ap.add_argument("--device", default="mps")
+    ap.add_argument("--shard", default="0/1", help="i/n: this process takes every n-th position from the i-th, so n can run side by side")
     ap.add_argument("--head-only", action="store_true", help="no trees: deep and vd are left out (one-evaluation arms)")
     ap.add_argument("--tree-history", action="store_true",
                     help="with a history-head checkpoint: its corrected value at every node of the trees (a leaf's history is its parent)")
     a = ap.parse_args()
     folder = ROOT / "evals/results" / a.name
     folder.mkdir(parents=True, exist_ok=True)
-    out = folder / "shard-0-of-1.jsonl"
-    done = {json.loads(l)["game"] for l in open(out)} if out.exists() else set()
-    picks = random.Random(23).sample(read_games(OCT_SAMPLE), a.positions)          # as evals/tail_deep.py
+    i, n = map(int, a.shard.split("/"))
+    out = folder / f"shard-{i}-of-{n}.jsonl"
+    done = {json.loads(l)["game"] for f in folder.glob("*.jsonl") for l in open(f)}
+    picks = random.Random(23).sample(read_games(OCT_SAMPLE), a.positions)[i::n]    # as evals/tail_deep.py
     maia = load_maia(a.model, device=a.device, checkpoint=a.checkpoint, corrected=a.tree_history)
     (folder / "run.json").write_text(json.dumps({"model": maia.name, "eps": a.eps, "positions": a.positions}))
     t0, n = time.time(), 0

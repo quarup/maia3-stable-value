@@ -7,6 +7,7 @@ set -e
 cd "$(dirname "$0")/.."
 mkdir -p data/cache/colab
 { git ls-files -co --exclude-standard; ls data/cache/games_2026-09.jsonl data/cache/deep_labels/79m-eps0.05*.jsonl; } \
+  | while read -r f; do [ -e "$f" ] && echo "$f"; done \
   | tar czf data/cache/colab/maia3-ft-colab.tar.gz -T -
 ls -lh data/cache/colab/maia3-ft-colab.tar.gz
 [ "$1" = "--local" ] && exit 0
