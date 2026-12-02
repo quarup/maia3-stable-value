@@ -21,9 +21,10 @@ step step-79m-history1-tree "--checkpoint $CK-history1-tree.pt"
 for pair in 0.5:2 0.2:4 0.1:8 0.05:15; do
   step step-79m-tree-${pair#*:} "--eps ${pair%:*}"
 done
-tree_history history1-tree +history1 "0.5:2 0.2:4 0.1:8 0.05:15"
-deep games games-79m-history1-tree history1-tree 0.05
-deep eval main-79m-history1-tree history1-tree 0.05
+# (the sizes 38 and 75 and the two runs at eps 0.01 were made on Colab: colab/run_79m_trees.ipynb)
+tree_history history1-tree +history1 "0.5:2 0.2:4 0.1:8 0.05:15 0.02:38 0.01:75"
+deep games games-79m-history1-tree history1-tree 0.01
+deep eval main-79m-history1-tree history1-tree 0.01
 
 # ---- the five checks (the policy check on each arm that must leave the policy alone)
 if [ ! -f logs/checks-79m.log ]; then
@@ -46,9 +47,9 @@ if [ -f $CK-all-tree.pt ]; then
   for t in train_hist oct_large_hist; do table $t all-tree "--labels $L --one-back"; done
   [ -f $CK-$A.pt ] || run $PY scripts/train_history.py --model $M --labels $L --base all-tree --only history1-tree
   step step-79m-$A "--checkpoint $CK-$A.pt"
-  tree_history $A +history1-on-all-tree "0.5:2 0.2:4 0.1:8"
-  deep games games-79m-$A $A 0.1
-  deep eval main-79m-$A $A 0.1
+  tree_history $A +history1-on-all-tree "0.5:2 0.2:4 0.1:8 0.05:15 0.02:38 0.01:75"      # from 15 on, made on Colab
+  deep games games-79m-$A $A 0.01
+  deep eval main-79m-$A $A 0.01
 fi
 
 run .venv/bin/python scripts/export_report.py    # the report reads data/report/ first

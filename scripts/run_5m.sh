@@ -55,9 +55,9 @@ step step-5m-$h "--checkpoint $CK-$h.pt --head-only"
 
 # ---- trees of `all-tree` with its own history head at every node (`tree-<n>+history1-on-all-tree`)
 A=history1-tree-on-all-tree
-tree_history $A +history1-on-all-tree "0.5:2 0.2:4 0.1:8"
-deep games games-5m-$A $A 0.1
-deep eval main-5m-$A $A 0.1
+tree_history $A +history1-on-all-tree "0.5:2 0.2:4 0.1:8 0.05:15 0.02:38 0.01:75"
+deep games games-5m-$A $A 0.01
+deep eval main-5m-$A $A 0.01
 
 run .venv/bin/python scripts/export_report.py    # the report reads data/report/ first
 run .venv/bin/python scripts/main_arms.py both

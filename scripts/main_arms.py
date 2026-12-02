@@ -17,6 +17,7 @@ converted (docs/results.md). An arm whose inputs are not there is left out.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 
@@ -64,7 +65,7 @@ ARMS = {
     **{f"tree-{n}": ("", "0", "") for n in (2, 4, 8, 15, 38, 75, 149, 370)},
     "tree-370-of-head-results": ("", "66,563", "results"),
     **{f"tree-{n}+history1": ("", "707", "tree labels") for n in (2, 4, 8, 15, 38, 75)},
-    **{f"tree-{n}{ON_ALL}": ("", "707", "tree labels") for n in (2, 4, 8)},
+    **{f"tree-{n}{ON_ALL}": ("", "707", "tree labels") for n in (2, 4, 8, 15, 38, 75)},
 }
 MAIN = ["released", "head-tree", "all-tree", "all-tree-w0.1", "history1-tree", "tree-2+history1", "tree-4+history1",
         "tree-8+history1", "tree-8", "tree-370"]
@@ -106,16 +107,18 @@ def collect(m: str, arms: list[str]) -> dict:
     """{arm: its cells} for model `m`, for each of `arms` that has any result."""
     model = f"maia3-{m}"
     sfx = "-5m" if m == "5m" else ""
-    here = lambda run, tag: rows_of(ROOT / f"evals/results/{run}-{m}-{tag}")
+    folder = lambda run, tag: ROOT / f"evals/results/{run}-{m}-{tag}"
+    here = lambda run, tag: rows_of(folder(run, tag))
+    kinds = {"hist": "history1-tree", "on-all": "history1-tree-on-all-tree", "head-results": "head-results"}
     stored = {"plain": {r: deep_rows(r + sfx) for r in ("games", "main")},
-              "hist": {r: here(r, "history1-tree") for r in ("games", "main")},
-              "on-all": {r: here(r, "history1-tree-on-all-tree") for r in ("games", "main")},
-              "head-results": {r: here(r, "head-results") for r in ("games", "main")}}
+              **{k: {r: here(r, tag) for r in ("games", "main")} for k, tag in kinds.items()}}
     plain, hist = stored["plain"], stored["hist"]
-    # how deep each stored run went
-    run_eps = {("plain", "games"): 0.002, ("plain", "main"): 0.002, ("head-results", "games"): 0.002, ("head-results", "main"): 0.002,
-               ("hist", "games"): 0.002 if m == "5m" else 0.05, ("hist", "main"): 0.01 if m == "5m" else 0.05,
-               ("on-all", "games"): 0.1, ("on-all", "main"): 0.1}
+    # how deep each stored run went: the plain trees to the full tree, the others as their run.json says
+    run_eps = {("plain", "games"): 0.002, ("plain", "main"): 0.002}
+    for k, tag in kinds.items():
+        for r in ("games", "main"):
+            f = folder(r, tag) / "run.json"
+            run_eps[k, r] = json.loads(f.read_text())["eps"] if f.exists() else None
 
     def tree_values(arm, run, keys):
         """The arm's value (White's, 0 to 1) at each key of a stored run; None if the run does not have them all."""

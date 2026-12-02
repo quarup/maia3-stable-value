@@ -15,6 +15,8 @@ The result in short, the same on both models:
 
 A 79M `all-results` was queued and cancelled by the user; it is not wanted.
 
+Added after the clean-up (1 to 2 December 2026): the trees with the history head at about 15, 38 and 75 evaluations, on the released and the all-weights model, on both models (`tree-<n>+history1`, `tree-<n>+history1-on-all-tree`; the 79M ones were run on Colab with `colab/run_79m_trees.ipynb`, worker `scripts/colab_trees_79m.sh`, history heads from `colab/heads/`). The report reads how deep each stored tree run went from its `run.json`. The figure `docs/cost-vs-step.png` (stability and accuracy against inference cost) is drawn by `python scripts/plot_cost_vs_step.py` from the tables. The section "What an evaluation costs in time" in docs/results.md has CPU timings measured once on the user's Mac (typed in, not generated). The 79M plain `tree-38` one-move step was never measured (the user has Colab cells for it, writing `step-79m-tree-38`).
+
 ## Arm names
 
 A name reads: what is trained, then what it is trained towards.
