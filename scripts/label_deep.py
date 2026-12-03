@@ -25,7 +25,7 @@ import json
 import time
 
 import chess
-from deep_value import DeepValue
+from stable_value import TreeValue
 from finetune import CACHE
 from finetune.data import label_files, label_order, read_games, read_labels
 from finetune.model import load_maia
@@ -69,7 +69,7 @@ def main():
             for u in g["moves"].split()[:t]:
                 b.push_uci(u)
             pos.append((b, g["white_elo"], g["black_elo"]))
-        deep = DeepValue(maia, eps=a.eps)
+        deep = TreeValue(maia, eps=a.eps)
         est = deep.value_many(pos)
         evals += deep.evals
         with open(out, "a") as f:

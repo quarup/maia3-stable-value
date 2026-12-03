@@ -10,9 +10,9 @@
 M=maia3-5m
 source "$(dirname "$0")/run_lib.sh"
 
-# ---- the full tree of the released model (in maia3-deep-value) and with `head-results` at its nodes
-rows $DEEP/$R/games-5m 4425 || (cd $DEEP && run .venv/bin/python evals/run_games.py games-5m --model $M --device mps --games 60 --eps 0.002)
-rows $DEEP/$R/main-5m 10000 || (cd $DEEP && run .venv/bin/python evals/run_eval.py main-5m --model $M --device mps --games 2000 --eps 0.002)
+# ---- the full tree of the released model (in evals/tree-value) and with `head-results` at its nodes
+rows $TV/results/games-5m 4425 || run $PY $TV/run_games.py games-5m --model $M --device mps --games 60 --eps 0.002
+rows $TV/results/main-5m 10000 || run $PY $TV/run_eval.py main-5m --model $M --device mps --games 2000 --eps 0.002
 deep games games-5m-head-results head-results 0.002
 deep eval main-5m-head-results head-results 0.002
 

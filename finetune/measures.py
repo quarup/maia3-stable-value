@@ -1,7 +1,7 @@
 """The measures: stability of the value along whole games, its accuracy against game results, and the piece-count offset.
 
 Values here are White's win + draw / 2, between 0 and 1, unless a name says "mover". Probabilities are
-(win, draw, loss) for White, the order of the maia3-deep-value result files.
+(win, draw, loss) for White, the order of the tree runs' result files.
 """
 
 from __future__ import annotations
@@ -79,7 +79,7 @@ def stability_table(v: np.ndarray, game: np.ndarray, ply: np.ndarray, with_inter
 
 def value_losses(wdl: np.ndarray, result: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Per board state: squared error of the value, and cross-entropy with probabilities clipped at 1e-4 and
-    renormalised (as maia3-deep-value/evals/report.py, so an exact 0 from a mate in the tree stays finite)."""
+    renormalised (as evals/tree-value/report.py, so an exact 0 from a mate in the tree stays finite)."""
     se = (value(wdl) - result) ** 2
     p = np.clip(wdl, 1e-4, 1)
     p = p / p.sum(axis=1, keepdims=True)

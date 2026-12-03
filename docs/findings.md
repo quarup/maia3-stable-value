@@ -1,12 +1,12 @@
 # Findings before any training
 
-Measured on 26 November 2026 in the `maia3-deep-value` checkout. The scripts are in [analysis/](../analysis/). Nothing here involves a fine-tuned model.
+Measured on 26 November 2026 in the `maia3-deep-value` checkout, since merged into this repo: its runs are in `evals/tree-value/results` and its README is [tree-value.md](tree-value.md). The scripts are in [analysis/](../analysis/). Nothing here involves a fine-tuned model.
 
 ## Terms
 
 - **Move:** one player's turn (a ply). "Ply 60" is 30 moves by each player.
 - **Value:** win + draw / 2 for a player, as a percentage. A point is one percentage point.
-- **Zero-hop:** the value head applied to the board state. **One-hop:** the value head one move later, averaged with the policy as weights. **Deep value:** the same average over a tree (see the `maia3-deep-value` README).
+- **Zero-hop:** the value head applied to the board state. **One-hop:** the value head one move later, averaged with the policy as weights. **Deep value:** the same average over a tree (see [tree-value.md](tree-value.md)).
 - **Mover drop:** the mover's value before a played move, minus the same player's value after it. A value head with no lean averages zero.
 - **Late:** a board state after either player first had under 30 seconds. The Maia-3 paper says training discards these.
 
@@ -36,7 +36,7 @@ About 70% of board states from ply 60 on have a drop or rise of 5 points or more
 
 ## 2. The lean is a late-game effect
 
-It is near zero for the first 30 moves by each player and large after, whether or not anyone is short of time. On the 60 fully evaluated games of `maia3-deep-value` (79M, script `lean_by_stage.py`), by pieces on the board:
+It is near zero for the first 30 moves by each player and large after, whether or not anyone is short of time. On the 60 fully evaluated games of the plain tree (`evals/tree-value/results/games`, 79M, script `lean_by_stage.py`), by pieces on the board:
 
 | Pieces on the board | Board states | Mean mover drop (points) |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ The drop under the policy (zero-hop minus one-hop) matches the drop over the mov
 
 ## 3. It is a real error against game results
 
-This is the independent check: 10,000 board states drawn at random from 2,000 games (the main run of `maia3-deep-value`, 79M), scored against how the game ended. Positive means the estimate over-rates the player to move. Script: `outcome_bias_by_stage.py`.
+This is the independent check: 10,000 board states drawn at random from 2,000 games (the main run of the plain tree, `evals/tree-value/results/main`, 79M), scored against how the game ended. Positive means the estimate over-rates the player to move. Script: `outcome_bias_by_stage.py`.
 
 | Slice | Board states | Zero-hop | One-hop | Deep value |
 | --- | --- | --- | --- | --- |

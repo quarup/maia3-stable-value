@@ -27,7 +27,7 @@ This example shows the problem at its most severe. The [results](#results) below
 **Stable Value** predicts much more stable values by combining information from the **previous move** with **likely future moves**:
 
 * **[Smoothed predictions](#smoothed-predictions)**: a tiny 707-parameter network on top of Maia-3 that reads Maia-3's value for the board state and for the one before it, **from the past**.
-* **[Tree Value](#tree-value)**: the [maia3-tree-value](https://github.com/quarup/maia3-tree-value) algorithm traverses the game tree by following the policy head for both players through the likely moves **in the future**. It then estimates the board value by taking a weighted average of the smoothed predictions at the leaf nodes of the traversal.
+* **[Tree Value](#tree-value)**: this algorithm traverses the game tree by following the policy head for both players through the likely moves **in the future**. It then estimates the board value by taking a weighted average of the smoothed predictions at the leaf nodes of the traversal.
   * One parameter sets the size of the tree, from about 2 to about 75 inferences per board state: a larger tree is steadier and more accurate, a smaller one is faster. When you follow a game move by move, the inferences made for earlier moves are reused, which saves about a third of them.
 
 This beats **[many other variants](#additional-variants-explored)**, including fine-tuning the whole model and more complex smoothing functions.
@@ -73,7 +73,7 @@ Dataset: Lichess games from October 2026, which none of the training used.
 
 ### Tree Value
 
-This is a condensed summary; see [maia3-tree-value](https://github.com/quarup/maia3-tree-value) for the full explanation and analysis.
+This is a condensed summary; see [docs/tree-value.md](docs/tree-value.md) for the full explanation and analysis.
 
 ![The tree behind one tree value](docs/img/tree.svg)
 
@@ -120,7 +120,10 @@ We also tried other smoothing variants, such as reading more previous moves or a
 
 ## Additional variants explored
 
-Here is a snippet of the results for the **5M model**. The [results](docs/results.md) page has the full analysis including 79M and other metrics.
+* The [results](docs/results.md) page has the full analysis, including 79M and other metrics.
+* The [tree value](docs/tree-value.md) page has further analysis specific to the tree traversal algorithm (on 79M).
+
+Here is a snippet of the results for the **5M model**.
 
 | Variant | Value stability: one-move step width | Result summary |
 | -- | -- | -- |
@@ -158,6 +161,31 @@ Here is a snippet of the results for the **5M model**. The [results](docs/result
 | Smoothed predictions alone (1 inference) | When you can afford only one inference per board state: about half the step width of Maia-3, with no extra model evaluation. |
 | Distilled model towards tree values | When you want to keep exactly the architecture of the original Maia-3 models; it is steadier than Maia-3, but much less so than the options above. |
 
+### How to use it
+
+```
+pip install https://github.com/quarup/maia3-stable-value/releases/download/v0.1.0/maia3_stable_value-0.1.0-py3-none-any.whl
+```
+
+```python
+import chess.pgn
+from stable_value import StableValue
+
+sv = StableValue("maia3-79m", eps=0.01)            # Stable Value @ about 75 inferences per board state
+for v in sv.game(chess.pgn.read_game(open("game.pgn"))):
+    print(f"{v.white:.1%}  (win {v.win:.2f}, draw {v.draw:.2f}, loss {v.loss:.2f})")    # White's chance at every board state
+```
+
+For one board state, `sv.value(board, white_elo=1500, black_elo=1480)`, with the board carrying its move stack. The model is `"maia3-5m"` or `"maia3-79m"`, downloaded on first use; `device="cuda"` or `"mps"` and `batch=` are plain arguments too. `smoothed=False` gives Tree Value, and `eps=None` drops the tree:
+
+| `eps` | 0.5 | 0.2 | 0.1 | 0.05 | 0.02 | 0.01 | `None` |
+| -- | -- | -- | -- | -- | -- | -- | -- |
+| Inferences per board state, about | 2 | 4 | 8 | 15 | 38 | 75 | 1 |
+
+`eps=None` with `smoothed=True` is the smoothed prediction alone, and with `smoothed=False` it is Maia-3's own value head. Inferences made for earlier board states of the same game are reused, which saves about a third of them when a game is followed move by move. A board state from another game clears that cache, as do `sv.game(...)` and `sv.reset()`. The command line does the same for a PGN file: `stable-value game.pgn --eps 0.01` (add `--plain` for Tree Value).
+
+The package holds only `stable_value/` and the two smoothing heads, and depends on `maia3`, `torch` and `python-chess`. The rest of this repo (`finetune/`, `scripts/`, `evals/`) is the experiment behind the results.
+
 ## Fine print
 
-Maia-3 is the work of the CSSLab at the University of Toronto (*Chessformer: A Unified Architecture for Chess Modeling*, ICLR 2026). The `maia3` package is AGPL-3.
+Maia-3 is the work of the CSSLab at the University of Toronto (*Chessformer: A Unified Architecture for Chess Modeling*, ICLR 2026). The `maia3` package is AGPL-3, and so is this repo ([LICENSE](LICENSE)). The tree comes from `maia3-tree-value`, now merged here.

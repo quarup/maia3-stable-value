@@ -6,10 +6,10 @@ docs/results.md rebuild from a fresh clone (scripts/main_arms.py, scripts/breakd
     tables/<table>_<5m|79m>.npz     the October (and June 2024) tables of the released models, without the cached features
     arms/<model>-<arm>.npz          each trained one-evaluation arm's (loss, draw, win) logits for the mover on
                                     `oct_large`, `oct_whole` and (5M) `oct_main` as float32, and the top-1 of its policy if it has its own
-    deep-value/<run>/               the tree runs of the released models, copied (gzipped) from maia3-deep-value
+    deep-value/<run>/               the tree runs of the released models, copied (gzipped) from evals/tree-value/results
     whole_games.json                the ids of the 60 whole games those runs cover
 
-Made from data/cache/, checkpoints/ and the maia3-deep-value checkout, which it therefore needs. Run it again
+Made from data/cache/, checkpoints/ and evals/tree-value/results, which it therefore needs. Run it again
 after adding an arm; the report scripts read data/report/ first.
 """
 
@@ -22,7 +22,7 @@ import sys
 
 import numpy as np
 
-from finetune import DEEP, REPORT, ROOT
+from finetune import TREE_EVALS, REPORT, ROOT
 from finetune.arms import WHOLE_GAMES, arm_file, available, slim, trained_logits, whole_game_ids
 from finetune.data import load_table, table_path
 
@@ -41,7 +41,7 @@ def main():
     WHOLE_GAMES.write_text(json.dumps(whole_game_ids()))
     for run in RUNS:
         (REPORT / "deep-value" / run).mkdir(parents=True)
-        for f in sorted((DEEP / "evals/results" / run).glob("*.jsonl")):
+        for f in sorted((TREE_EVALS / "results" / run).glob("*.jsonl")):
             with open(f, "rb") as src, gzip.GzipFile(REPORT / "deep-value" / run / (f.name + ".gz"), "wb", mtime=0) as dst:
                 shutil.copyfileobj(src, dst)
     for m in MODELS:

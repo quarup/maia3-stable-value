@@ -1,7 +1,7 @@
 import json, glob, numpy as np, collections, chess
 val=lambda w: w[0]+0.5*w[1]
-games={json.loads(l)['id']:json.loads(l) for l in open('evals/data/games.jsonl')}
-def load(run): return [json.loads(l) for f in sorted(glob.glob(f'evals/results/{run}/shard*.jsonl')) for l in open(f)]
+games={json.loads(l)['id']:json.loads(l) for l in open('evals/tree-value/data/games.jsonl')}
+def load(run): return [json.loads(l) for f in sorted(glob.glob(f'evals/tree-value/results/{run}/shard*.jsonl')) for l in open(f)]
 pc={}
 def pieces(g,t):
     if g not in pc:

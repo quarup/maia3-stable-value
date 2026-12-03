@@ -1,7 +1,7 @@
 import json, glob, numpy as np, collections
 val=lambda w: w[0]+0.5*w[1]
-games={json.loads(l)['id']:json.loads(l) for l in open('evals/data/games.jsonl')}
-G=[json.loads(l) for f in sorted(glob.glob('evals/results/games/shard*.jsonl')) for l in open(f)]
+games={json.loads(l)['id']:json.loads(l) for l in open('evals/tree-value/data/games.jsonl')}
+G=[json.loads(l) for f in sorted(glob.glob('evals/tree-value/results/games/shard*.jsonl')) for l in open(f)]
 by=collections.defaultdict(dict)
 for r in G: by[r['game']][r['ply']]=r
 def stats(sel,key='zero_hop'):

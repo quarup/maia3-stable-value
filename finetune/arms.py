@@ -2,7 +2,7 @@
 
 Everything is read from data/report/ when it is there (the slim copy that scripts/export_report.py writes, kept in
 git), and otherwise from where it was made: the cached tables in data/cache/, the checkpoints, and the result
-folders of the maia3-deep-value checkout next to this one.
+folders of evals/tree-value/results (the plain trees) and evals/results.
 
 A one-evaluation arm's value on a table (scripts/build_tables.py) is made in one of three ways:
 
@@ -10,7 +10,7 @@ A one-evaluation arm's value on a table (scripts/build_tables.py) is made in one
     more than a head                the table built through that checkpoint (`squares-*`, `tower*`, `all-*`)
     a history head                  applied to the base values of its model, now and at the plies before
 
-Tree arms are rows written by the eval scripts of maia3-deep-value, one JSON line per board state.
+Tree arms are rows written by the eval scripts in evals/tree-value, one JSON line per board state.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from . import CHECKPOINTS, DEEP, OCT_SAMPLE, REPORT, history
+from . import CHECKPOINTS, TREE_EVALS, OCT_SAMPLE, REPORT, history
 from .data import load_table, read_games, table_path
 from .measures import apply_offset, fit_offset, softmax, white_wdl
 from .model import HISTORY, head_module
@@ -50,9 +50,9 @@ def arm_file(arm: str, model: str) -> Path:
 
 
 def deep_rows(run: str) -> dict:
-    """The rows of a run stored by maia3-deep-value (`games`, `main-5m`, `tail_deep`, ...)."""
+    """The rows of a plain-tree run in evals/tree-value/results (`games`, `main-5m`, `tail_deep`, ...)."""
     here = REPORT / "deep-value" / run
-    return rows_of(here if here.exists() else DEEP / "evals/results" / run)
+    return rows_of(here if here.exists() else TREE_EVALS / "results" / run)
 
 
 def rows_of(folder: Path) -> dict:
@@ -156,13 +156,13 @@ def whole_game_ids(n: int = 60) -> list[str]:
         ids = json.loads(WHOLE_GAMES.read_text())
         assert len(ids) == n
         return ids
-    sys.path.insert(0, str(DEEP / "evals"))
+    sys.path.insert(0, str(TREE_EVALS))
     from run_eval import balanced
     return [g["id"] for g in balanced(read_games(OCT_SAMPLE), n)]
 
 
 def in_tree_games(whole: dict, n: int = 60) -> np.ndarray:
     """Which rows of the `oct_whole` table belong to the `n` whole games the tree runs cover (those that
-    evals/run_games.py of maia3-deep-value takes)."""
+    evals/tree-value/run_games.py takes)."""
     ids = whole_game_ids(n)
     return np.isin(whole["ids"][whole["game"]], ids)

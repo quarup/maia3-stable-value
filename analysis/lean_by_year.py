@@ -1,5 +1,5 @@
 import json, sys, time, numpy as np, chess
-from deep_value import Maia
+from stable_value import Maia
 import os; m=Maia(os.environ['MODEL'],device='mps',batch=256)
 rng=np.random.default_rng(0)
 def run(path,n=200):

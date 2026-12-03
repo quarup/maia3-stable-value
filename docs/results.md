@@ -306,7 +306,7 @@ The tower arms were added when `squares-tree` showed nothing.
 
 ## How small can the tree be?
 
-Stability on whole games and accuracy come from rows already stored by `maia3-deep-value`, which hold the value at every tree size; only the one-move step was run anew. All for the released 5M model.
+Stability on whole games and accuracy come from the stored plain-tree runs (`evals/tree-value/results`), which hold the value at every tree size; only the one-move step was run anew. All for the released 5M model.
 
 | Arm | Inference cost per position | One-move step, width 10th to 90th | Steps of 5 points or more | Change per move, sd | Correlation of successive changes | Change in MSE ×1000 from `released` (95%) | Distance to the full tree (points) |
 | --- | --- | --- | --- | --- | --- | --- | --- |

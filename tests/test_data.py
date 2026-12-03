@@ -5,7 +5,7 @@ from pathlib import Path
 import chess
 import numpy as np
 
-from deep_value.engine import history_planes
+from stable_value.engine import history_planes
 from finetune.data import encode_game, plies_all, plies_eval, plies_train
 from finetune.train import is_val
 
@@ -65,8 +65,8 @@ def test_training_draw():
 
 def test_eval_draw_matches_run_eval():
     import sys
-    from finetune import DEEP
-    sys.path.insert(0, str(DEEP / "evals"))
+    from finetune import TREE_EVALS
+    sys.path.insert(0, str(TREE_EVALS))
     from run_eval import sampled_plies
     for g in GAMES:
         assert [t for t, _ in plies_eval(g)] == sampled_plies(g, 5)

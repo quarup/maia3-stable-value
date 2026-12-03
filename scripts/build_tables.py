@@ -9,7 +9,7 @@ Tables:
     train        September 2026, 200,000 games, 2 board states uniformly from the whole game plus 2 from ply 60 on
     oct_large    October 2026, 20,000 games not in the 2,400-game sample, 8 board states per game
     jun24_large  June 2024 (inside Maia-3's training period), 20,000 games, 8 board states per game
-    oct_main     the 2,400-game October sample, the 5 board states per game that evals/run_eval.py scores
+    oct_main     the 2,400-game October sample, the 5 board states per game that evals/tree-value/run_eval.py scores
     oct_whole    the first 25 games per rating band of that sample, every board state (for stability)
     jun24_whole, jun22_whole   the 200-game samples in data/samples/, every board state (to recheck docs/findings.md)
 """
@@ -19,11 +19,11 @@ from __future__ import annotations
 import argparse
 import sys
 
-from finetune import CACHE, DEEP, OCT_SAMPLE, ROOT
+from finetune import CACHE, TREE_EVALS, OCT_SAMPLE, ROOT
 from finetune.data import build_table, plies_train, read_games, read_labels, save_table
 from finetune.model import load_maia
 
-sys.path.insert(0, str(DEEP / "evals"))
+sys.path.insert(0, str(TREE_EVALS))
 
 
 def whole_games(games: list[dict], per_bin: int = 25) -> list[dict]:

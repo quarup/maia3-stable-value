@@ -1,9 +1,9 @@
 import json, glob, numpy as np, collections
 rng=np.random.default_rng(0)
-def load(run): return [json.loads(l) for f in sorted(glob.glob(f'evals/results/{run}/shard*.jsonl')) for l in open(f)]
+def load(run): return [json.loads(l) for f in sorted(glob.glob(f'evals/tree-value/results/{run}/shard*.jsonl')) for l in open(f)]
 val=lambda w: w[0]+0.5*w[1]
 games={}
-for l in open('evals/data/games.jsonl'):
+for l in open('evals/tree-value/data/games.jsonl'):
     g=json.loads(l); games[g['id']]=g
 def boot(x,gid,f=np.mean,n=2000):
     ids=np.unique(gid); idx={i:np.where(gid==i)[0] for i in ids}

@@ -1,12 +1,12 @@
 """Fetch a large balanced sample of one Lichess month into data/cache/games_<month>.jsonl.
 
-Same filter and row format as maia3-deep-value/evals/fetch_games.py (rated blitz, human players, ended on the
+Same filter and row format as evals/tree-value/fetch_games.py (rated blitz, human players, ended on the
 board or on time, every move with a clock, rating gap at most 400), whose functions it calls. Games are
 written as they are found, and ids listed in --exclude files are skipped, so a large October sample shares
 no game with the 2,400-game sample every arm is scored on.
 
     python scripts/fetch_month.py --month 2026-09 --per-bin 25000
-    python scripts/fetch_month.py --month 2026-10 --per-bin 2500 --exclude ../maia3-deep-value/evals/data/games.jsonl
+    python scripts/fetch_month.py --month 2026-10 --per-bin 2500 --exclude evals/tree-value/data/games.jsonl
 """
 
 from __future__ import annotations
@@ -20,9 +20,9 @@ import urllib.request
 
 import zstandard
 
-from finetune import CACHE, DEEP
+from finetune import CACHE, TREE_EVALS
 
-sys.path.insert(0, str(DEEP / "evals"))
+sys.path.insert(0, str(TREE_EVALS))
 from fetch_games import BINS, URL, games, keep, moves_of  # noqa: E402
 
 

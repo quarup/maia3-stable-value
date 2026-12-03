@@ -1,8 +1,8 @@
 import json, glob, numpy as np
 rng=np.random.default_rng(0)
 val=lambda w: w[0]+0.5*w[1]
-games={json.loads(l)['id']:json.loads(l) for l in open('evals/data/games.jsonl')}
-R=[json.loads(l) for f in sorted(glob.glob('evals/results/main/shard*.jsonl')) for l in open(f)]
+games={json.loads(l)['id']:json.loads(l) for l in open('evals/tree-value/data/games.jsonl')}
+R=[json.loads(l) for f in sorted(glob.glob('evals/tree-value/results/main/shard*.jsonl')) for l in open(f)]
 gid=np.array([r['game'] for r in R]); wtm=np.array([r['white_to_move'] for r in R]); res=np.array([r['result'] for r in R]); ply=np.array([r['ply'] for r in R])
 late=np.array([min(games[r['game']]['clocks'][:r['ply']])<30 for r in R])
 tf=np.array([r['termination']!='Normal' for r in R]); left=np.array([r['plies']-r['ply'] for r in R])

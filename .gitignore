@@ -11,3 +11,10 @@ logs/
 
 # copies a file-sync tool leaves behind
 * 2.*
+
+# package builds
+dist/
+build/
+
+# logs of the tree-value eval scripts
+evals/tree-value/logs/

@@ -225,7 +225,7 @@ class HistoryMaia:
         with torch.no_grad():
             z = self.head(torch.from_numpy(now.astype(np.float32)), torch.from_numpy(inputs(now, hist, ok, K)))
         p = softmax(z.double().numpy())
-        from deep_value.engine import Eval
+        from stable_value.engine import Eval
         for r, i in enumerate(live):
             e = self.base[self._key(*chains[i][0])]
             out[i] = Eval(e.policy, float(p[r, 2]), float(p[r, 1]), float(p[r, 0]))

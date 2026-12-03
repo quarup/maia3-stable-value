@@ -4,7 +4,7 @@
     python scripts/checks.py encoding labels                   # some
     python scripts/checks.py policy --checkpoint checkpoints/maia3-5m-value-head-results.pt
 
-encoding   the builder's input gives the same value and policy as deep_value.Maia.evaluate
+encoding   the builder's input gives the same value and policy as stable_value.Maia.evaluate
 labels     the released 79M model's cross-entropy on the main-run board states is 0.7360 with this pipeline
 features   the value head applied to the cached features equals the model's own value output
 policy     the saved checkpoint differs from the released one only in the value head, and its policy is identical
@@ -21,12 +21,12 @@ import chess
 import numpy as np
 import torch
 
-from finetune import CACHE, CHECKPOINTS, DEEP, OCT_SAMPLE
+from finetune import CACHE, CHECKPOINTS, TREE_EVALS, OCT_SAMPLE
 from finetune.data import Forward, encoded_chunks, load_table, read_games, table_path
 from finetune.model import HEAD_KEYS, head_module, load_maia, released_state
 from finetune.train import is_val
 
-sys.path.insert(0, str(DEEP / "evals"))
+sys.path.insert(0, str(TREE_EVALS))
 from run_eval import balanced  # noqa: E402
 
 OK = True
@@ -91,7 +91,7 @@ def check_labels(a):
     acc = (p.argmax(axis=1) == t["label"][m]).mean()
     mover = np.where(t["white_to_move"][m], 1, -1)
     # the stored rows of the 79M main run, (win, draw, loss) for White to 4 decimals
-    rows = {(r["game"], r["ply"]): r for f in sorted((DEEP / "evals/results/main").glob("*.jsonl")) for r in map(json.loads, open(f))}
+    rows = {(r["game"], r["ply"]): r for f in sorted((TREE_EVALS / "results/main").glob("*.jsonl")) for r in map(json.loads, open(f))}
     ids, ply = t["ids"][t["game"]][m], t["ply"][m]
     white = np.where(mover[:, None] > 0, p[:, ::-1], p)                       # (win, draw, loss) for White
     stored = np.array([rows[(i, int(q))]["zero_hop"] for i, q in zip(ids, ply)])

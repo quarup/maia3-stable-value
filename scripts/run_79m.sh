@@ -3,8 +3,8 @@
 # rerun; DRY=1 scripts/run_79m.sh prints the commands still to run.
 #
 # Needs the label set 79m-eps0.05 (scripts/label_deep.py) and, for the all-weights arms, their checkpoints,
-# both made on Colab (colab/run_79m.ipynb). The plain trees of the released 79M model are the stored runs of
-# maia3-deep-value (games, main, tail_deep).
+# both made on Colab (colab/run_79m.ipynb). The plain trees of the released 79M model are the stored runs in
+# evals/tree-value/results (games, main, tail_deep).
 M=maia3-79m
 L=79m-eps0.05
 source "$(dirname "$0")/run_lib.sh"

@@ -4,7 +4,7 @@ that the game is level.
 
     python scripts/plot_example.py      -> docs/example.png
 
-Reads the 79M whole-game runs: maia3-tree-value's (data/report/deep-value/games) for the value head, this repo's
+Reads the 79M whole-game runs: the plain tree's (data/report/deep-value/games) for the value head, this repo's
 evals/results/games-79m-history1-tree for Stable Value, and data/report/example_stockfish.json.
 """
 
@@ -27,7 +27,7 @@ LINES = [("zero_hop", "Maia-3 value prediction", "#257de0", 1.8), ("stable", "St
 
 
 def white_pct(wdl):
-    """White's chance in percent: win + half of draws. maia3-tree-value stores (win, draw, loss) for White."""
+    """White's chance in percent: win + half of draws. The tree runs store (win, draw, loss) for White."""
     return 100 * (wdl[0] + wdl[1] / 2)
 
 

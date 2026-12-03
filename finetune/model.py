@@ -6,7 +6,7 @@ from pathlib import Path
 
 import torch
 
-from deep_value import Maia
+from stable_value import Maia
 
 from .squares import PREFIX as SQUARES, install as install_squares
 from .tower import PREFIX as TOWER, install as install_tower
@@ -54,7 +54,7 @@ def save_checkpoint(model: str, head: dict | None, path, squares: dict | None = 
 
 
 def load_maia(model: str = "maia3-5m", device: str = "cpu", checkpoint=None, batch: int = 128, corrected: bool = False) -> Maia:
-    """The `Maia` wrapper of maia3-deep-value, on the released weights or on a checkpoint saved here.
+    """The `Maia` wrapper of stable_value, on the released weights or on a checkpoint saved here.
     `corrected=True` on a checkpoint with a history head returns an evaluator whose value is the corrected one
     (finetune.history.HistoryMaia), for trees; otherwise the head is left to the caller in `maia.history_state`."""
     maia = Maia(model, device=device, batch=batch)

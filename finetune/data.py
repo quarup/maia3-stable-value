@@ -27,12 +27,12 @@ from pathlib import Path
 import chess
 import numpy as np
 
-from deep_value.engine import HISTORY, _mirror, _piece_planes
+from stable_value.engine import HISTORY, _mirror, _piece_planes
 
 from . import CACHE
 from .measures import softmax
 
-FIRST_PLY = 8            # as maia3-deep-value/evals/run_eval.py
+FIRST_PLY = 8            # as evals/tree-value/run_eval.py
 LATE_PLY = 60            # where the value head's lean starts (docs/findings.md)
 LATE_CLOCK = 30          # seconds
 SCORE = {"1-0": 1.0, "1/2-1/2": 0.5, "0-1": 0.0}
@@ -56,7 +56,7 @@ def plies_all(game: dict) -> list[tuple[int, int]]:
 
 
 def plies_eval(game: dict, k: int = 5) -> list[tuple[int, int]]:
-    """The board states evals/run_eval.py scores: `k` plies from ply 8 on, seeded by the game id."""
+    """The board states evals/tree-value/run_eval.py scores: `k` plies from ply 8 on, seeded by the game id."""
     n = len(game["moves"].split())
     return [(t, 0) for t in sorted(random.Random(game["id"]).sample(range(FIRST_PLY, n), min(k, n - FIRST_PLY)))]
 

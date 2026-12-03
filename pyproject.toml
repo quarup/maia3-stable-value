@@ -1,30 +1,42 @@
 [project]
 name = "maia3-stable-value"
 version = "0.1.0"
-description = "Fine-tuning the Maia-3 value head, compared against the deep value of maia3-deep-value"
+description = "A value for Maia-3 that does not zig-zag from move to move: a tree of likely play with a 707-weight smoothing head at its nodes"
 readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = [
+    # Maia-3 itself (AGPL-3, not on PyPI); it brings huggingface-hub for its weights.
+    "maia3 @ https://github.com/CSSLab/maia3/archive/1e13597c42d4858b7cfd7cfdae01e297263364b2.zip",
+    "torch>=2.4",
     "chess>=1.10",
     "numpy",
-    "torch>=2.4",
-    "huggingface-hub",
-    "zstandard",
-    # Maia-3 itself (AGPL-3, not on PyPI), pinned to the commit maia3-deep-value uses.
-    "maia3 @ https://github.com/CSSLab/maia3/archive/1e13597c42d4858b7cfd7cfdae01e297263364b2.zip",
-    # The Maia wrapper, the deep value and the eval scripts.
-    "maia3-deep-value @ git+https://github.com/quarup/maia3-deep-value",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "matplotlib"]
+# Only for the experiment code in this repo (finetune/, scripts/, evals/, analysis/), which is not in the wheel.
+experiments = ["zstandard", "matplotlib"]
+dev = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://github.com/quarup/maia3-stable-value"
+
+[project.scripts]
+stable-value = "stable_value.cli:main"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
+# The wheel holds stable_value/ and its two heads, nothing else. The experiment code runs from the repo root
+# with the root on the path (PYTHONPATH=. for scripts; pytest adds it itself).
 [tool.setuptools]
-packages = ["finetune"]
+packages = ["stable_value"]
+
+[tool.setuptools.package-data]
+stable_value = ["heads/*.pt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]

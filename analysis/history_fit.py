@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from finetune import DEEP
+from finetune import TREE_EVALS
 from finetune.arms import rows_of
 from finetune.measures import stability_table
 
@@ -21,7 +21,7 @@ val3 = lambda w: w[0] + 0.5 * w[1]
 
 
 def main():
-    rows = rows_of(DEEP / "evals/results/games-5m")
+    rows = rows_of(TREE_EVALS / "results/games-5m")
     keys = sorted(rows)
     gid, ply = np.array([k[0] for k in keys]), np.array([k[1] for k in keys])
     head = np.array([val3(rows[q]["zero_hop"]) for q in keys])

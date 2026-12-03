@@ -1,7 +1,8 @@
 # Shared by run_5m.sh and run_79m.sh (sourced). Every step is skipped when its output is there.
 # DRY=1 prints the commands still to run instead of running them.
 cd "$(dirname "$0")/.."
-DEEP=../maia3-deep-value
+TV=evals/tree-value                 # the tree's eval scripts and the plain-tree runs
+export PYTHONPATH=.                 # finetune/ is not installed: the wheel holds stable_value/ only
 PY=(caffeinate -i .venv/bin/python)
 S=${M#maia3-}                       # 5m or 79m
 CK=checkpoints/$M-value             # $CK-<arm>.pt

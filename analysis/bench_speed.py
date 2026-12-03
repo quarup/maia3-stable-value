@@ -1,5 +1,5 @@
 import time, torch
-from deep_value import Maia
+from stable_value import Maia
 sync=torch.mps.synchronize
 for name in ('maia3-5m','maia3-79m'):
     m=Maia(name,device='mps').model

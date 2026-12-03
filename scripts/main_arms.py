@@ -7,7 +7,7 @@ from the stored tables and result rows (finetune/arms.py says where each is read
 Sources, with <m> the model:
 
     one-evaluation arms   tables oct_large_<m>, oct_whole_<m> (and those built through a checkpoint, and _hist)
-    plain trees           the runs {games,main}[-5m] of maia3-deep-value: the full tree and every smaller size
+    plain trees           the runs {games,main}[-5m] in evals/tree-value/results: the full tree and every smaller size
     trees with history    evals/results/{games,main}-<m>-history1-tree[-on-all-tree]
     one-move step         evals/results/step-<m>[-<arm>]; for 79M the released rows are deep-value's tail_deep
 

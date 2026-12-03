@@ -14,13 +14,11 @@ These run from this repo with its environment (`python analysis/<script>`), on t
 
 ## Behind docs/findings.md
 
-These were written before the repo had its own pipeline; expect to adapt them. They read the stored results of `maia3-deep-value` by relative path, so run them from that checkout with its environment:
+These were written before the repo had its own pipeline; expect to adapt them. They read the plain-tree runs in `evals/tree-value/results` by relative path, so run them from the repo root:
 
 ```
-cd ../maia3-deep-value
-python ../maia3-stable-value/analysis/outcome_bias_by_stage.py
-MODEL=maia3-5m PYTHONPATH=. python ../maia3-stable-value/analysis/lean_by_year.py \
-    ../maia3-stable-value/data/samples/games_2024-06.jsonl evals/data/games.jsonl
+python analysis/outcome_bias_by_stage.py
+MODEL=maia3-5m python analysis/lean_by_year.py data/samples/games_2024-06.jsonl evals/tree-value/data/games.jsonl
 ```
 
 | Script | Needs the model | What it measures | Section of the findings |
@@ -33,6 +31,6 @@ MODEL=maia3-5m PYTHONPATH=. python ../maia3-stable-value/analysis/lean_by_year.p
 | `policy_by_year.py` | yes (`MODEL`) | Top-1 accuracy and loss of the policy along 200 games of each file given | 9 |
 | `bench_speed.py` | yes | Forward and training-step speed of 5M and 79M on `mps` | 7 |
 
-The game samples were fetched with `maia3-deep-value/evals/fetch_games.py --month 2024-06 --per-bin 25` (and `2022-06`).
+The game samples were fetched with `evals/tree-value/fetch_games.py --month 2024-06 --per-bin 25` (and `2022-06`).
 
 In `lean_by_year.py`, ignore the "mover bias vs outcome" column: with every board state of a game included it is half the mover drop by construction, not a test against results.

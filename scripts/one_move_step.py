@@ -1,6 +1,6 @@
 """The one-move step for every arm: each legal move of a board state valued afresh, by the head and by its own tree.
 
-The same board states as evals/tail_deep.py of maia3-deep-value (300 games drawn with seed 23, one ply each from
+The same board states as evals/tree-value/tail_deep.py (300 games drawn with seed 23, one ply each from
 ply 8 on), so the numbers sit next to that repo's README table (79M). A row keeps every move:
 
     {"game", "ply", "pieces", "head", "deep", "p": [...], "v1": [...], "vd": [...], "kid_pieces": [...]}
@@ -23,7 +23,7 @@ import time
 
 import chess
 
-from deep_value import DeepValue, scalar
+from stable_value import TreeValue, scalar
 from finetune import OCT_SAMPLE, ROOT
 from finetune.data import read_games
 from finetune.model import load_maia
@@ -99,7 +99,7 @@ def main():
     i, n = map(int, a.shard.split("/"))
     out = folder / f"shard-{i}-of-{n}.jsonl"
     done = {json.loads(l)["game"] for f in folder.glob("*.jsonl") for l in open(f)}
-    picks = random.Random(23).sample(read_games(OCT_SAMPLE), a.positions)[i::n]    # as evals/tail_deep.py
+    picks = random.Random(23).sample(read_games(OCT_SAMPLE), a.positions)[i::n]    # as evals/tree-value/tail_deep.py
     maia = load_maia(a.model, device=a.device, checkpoint=a.checkpoint, corrected=a.tree_history)
     (folder / "run.json").write_text(json.dumps({"model": maia.name, "eps": a.eps, "positions": a.positions}))
     t0, n = time.time(), 0
@@ -121,14 +121,14 @@ def main():
             nb = b.copy()
             nb.push_uci(uci)
             kids.append((nb, we, be))
-        deep = DeepValue(maia, eps=1.0 if a.head_only else a.eps)          # eps 1: the tree is the board state alone
+        deep = TreeValue(maia, eps=1.0 if a.head_only else a.eps)          # eps 1: the tree is the board state alone
         est = deep.value_many(kids)
         mover = lambda wdl: scalar(wdl) if white else 1.0 - scalar(wdl)
         row = {"game": g["id"], "ply": ply, "pieces": chess.popcount(b.occupied), "head": round(e.expected, 5),
                "p": [round(p, 7) for _, p in e.policy], "v1": [round(mover(x.zero_hop), 5) for x in est],
                "kid_pieces": [chess.popcount(k[0].occupied) for k in kids], "evals": deep.evals}
         if not a.head_only:
-            root = DeepValue(maia, eps=a.eps).value(b, we, be)
+            root = TreeValue(maia, eps=a.eps).value(b, we, be)
             row.update(deep=round(mover(root.wdl), 5), vd=[round(mover(x.wdl), 5) for x in est])
         with open(out, "a") as f:
             f.write(json.dumps(row) + "\n")
