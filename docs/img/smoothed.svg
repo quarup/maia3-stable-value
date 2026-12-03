@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1190 480" width="1190" height="480" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif">
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0 0 L10 5 L0 10 z" fill="#8a8984"/>
+  </marker>
+</defs>
+<rect width="1190" height="480" rx="10" fill="#fcfcfb"/>
+<text x="24" y="34" font-size="17" font-weight="700" fill="#0b0b0b">Smoothed prediction: Maia-3's value now, corrected using its value one move earlier</text>
+<text x="24" y="58" font-size="13" fill="#52514e">The game of the example above (79M), before 37...Bb7. Maia-3 is run once per board state, unchanged; a small network reads its last two outputs.</text>
+<text x="24" y="76" font-size="13" fill="#52514e">Every value is from White's side.</text>
+
+<!-- column headers -->
+<text x="129" y="112" font-size="12" font-weight="600" fill="#52514e" text-anchor="middle">BOARD STATE</text>
+<text x="350" y="112" font-size="12" font-weight="600" fill="#52514e" text-anchor="middle">MODEL</text>
+<text x="569" y="112" font-size="12" font-weight="600" fill="#52514e" text-anchor="middle">MAIA-3 VALUE</text>
+<text x="821" y="112" font-size="12" font-weight="600" fill="#52514e" text-anchor="middle">SMOOTHING NETWORK</text>
+<text x="1061" y="112" font-size="12" font-weight="600" fill="#52514e" text-anchor="middle">RESULT</text>
+
+<!-- row 1: one move earlier -->
+<rect x="24" y="130" width="210" height="80" rx="8" fill="#ffffff" stroke="#d9d8d4"/>
+<text x="129" y="160" font-size="14" font-weight="600" fill="#0b0b0b" text-anchor="middle">One move earlier</text>
+<text x="129" y="182" font-size="13" fill="#52514e" text-anchor="middle">before 37.Rc8, White to move</text>
+<line x1="234" y1="170" x2="268" y2="170" stroke="#8a8984" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="270" y="140" width="160" height="60" rx="8" fill="#eef5fd" stroke="#257de0"/>
+<text x="350" y="166" font-size="14" font-weight="600" fill="#0b0b0b" text-anchor="middle">Maia-3</text>
+<text x="350" y="186" font-size="12" fill="#52514e" text-anchor="middle">one evaluation</text>
+<line x1="430" y1="170" x2="464" y2="170" stroke="#8a8984" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="466" y="130" width="206" height="80" rx="8" fill="#ffffff" stroke="#257de0"/>
+<text x="569" y="160" font-size="13" fill="#52514e" text-anchor="middle">56% win, 12% draw, 33% lose</text>
+<text x="569" y="190" text-anchor="middle"><tspan font-size="20" font-weight="700" fill="#257de0">61%</tspan><tspan font-size="13" fill="#52514e"> win + 1/2 draw</tspan></text>
+
+<!-- row 2: now -->
+<rect x="24" y="270" width="210" height="80" rx="8" fill="#ffffff" stroke="#d9d8d4"/>
+<text x="129" y="300" font-size="14" font-weight="600" fill="#0b0b0b" text-anchor="middle">Now</text>
+<text x="129" y="322" font-size="13" fill="#52514e" text-anchor="middle">before 37...Bb7, Black to move</text>
+<line x1="234" y1="310" x2="268" y2="310" stroke="#8a8984" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="270" y="280" width="160" height="60" rx="8" fill="#eef5fd" stroke="#257de0"/>
+<text x="350" y="306" font-size="14" font-weight="600" fill="#0b0b0b" text-anchor="middle">Maia-3</text>
+<text x="350" y="326" font-size="12" fill="#52514e" text-anchor="middle">one evaluation</text>
+<line x1="430" y1="310" x2="464" y2="310" stroke="#8a8984" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="466" y="270" width="206" height="80" rx="8" fill="#ffffff" stroke="#257de0"/>
+<text x="569" y="300" font-size="13" fill="#52514e" text-anchor="middle">33% win, 9% draw, 59% lose</text>
+<text x="569" y="330" text-anchor="middle"><tspan font-size="20" font-weight="700" fill="#257de0">37%</tspan><tspan font-size="13" fill="#52514e"> win + 1/2 draw</tspan></text>
+<text x="569" y="374" font-size="12" fill="#52514e" text-anchor="middle">the zig-zag: 61% → 37%</text>
+<text x="569" y="390" font-size="12" fill="#52514e" text-anchor="middle">in a level position</text>
+
+<!-- into the network -->
+<path d="M672 170 C 696 170, 696 200, 718 200" fill="none" stroke="#8a8984" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M672 310 C 696 310, 696 280, 718 280" fill="none" stroke="#8a8984" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="720" y="140" width="202" height="160" rx="8" fill="#fef3ec" stroke="#f47230"/>
+<text x="821" y="166" font-size="14" font-weight="600" fill="#0b0b0b" text-anchor="middle">707 weights</text>
+<text x="821" y="184" font-size="12" fill="#52514e" text-anchor="middle">two layers: 7 → 64 → 3</text>
+<text x="736" y="212" font-size="12" fill="#0b0b0b">Reads 7 numbers:</text>
+<text x="746" y="230" font-size="12" fill="#52514e">• Maia-3's 3 now</text>
+<text x="746" y="248" font-size="12" fill="#52514e">• Maia-3's 3 one move earlier</text>
+<text x="746" y="266" font-size="12" fill="#52514e">• 1 flag: does that move exist?</text>
+<line x1="922" y1="240" x2="954" y2="240" stroke="#8a8984" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+<!-- result -->
+<rect x="956" y="190" width="210" height="100" rx="8" fill="#ffffff" stroke="#f47230" stroke-width="1.5"/>
+<text x="1061" y="214" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">Smoothed now</text>
+<text x="1061" y="238" font-size="13" fill="#52514e" text-anchor="middle">42% win, 10% draw, 48% lose</text>
+<text x="1061" y="270" text-anchor="middle"><tspan font-size="20" font-weight="700" fill="#f47230">47%</tspan><tspan font-size="13" fill="#52514e"> win + 1/2 draw</tspan></text>
+<text x="1061" y="316" font-size="12" fill="#52514e" text-anchor="middle">smoothed one move</text>
+<text x="1061" y="332" font-size="12" fill="#52514e" text-anchor="middle">earlier: 55%</text>
+
+<!-- notes -->
+<line x1="24" y1="420" x2="1166" y2="420" stroke="#e6e5e1"/>
+<text x="24" y="444" font-size="12.5" fill="#52514e">No extra cost: following a game, Maia-3's output one move earlier is already in hand. It always reads Maia-3's own outputs, never its smoothed ones, so an error cannot feed on itself.</text>
+<text x="24" y="464" font-size="12.5" fill="#52514e">The price: the value depends on the move that led to the position.</text>
+</svg>
