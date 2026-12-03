@@ -2,7 +2,7 @@
 
 Experiment: does fine-tuning the Maia-3 value head remove the move-to-move zig-zag of its value, compared with the tree value? And the package that came out of it, `stable_value/`.
 
-On 3 December 2026 `maia3-tree-value` (GitHub `quarup/maia3-tree-value`, first called `maia3-deep-value`; local checkout `../maia3-deep-value`) was merged into this repo, which is now the only one. Nothing here reads that checkout any more. Its tree, Maia-3 wrapper and CLI are in `stable_value/`, its tests in `tests/`, its eval scripts, October games and stored runs in `evals/tree-value/`, its docs in `docs/tree-value/` and its README in `docs/tree-value.md`. The README meant for the archived repo was written into the working tree of `../maia3-deep-value/README.md` (not committed, not pushed).
+On 3 December 2026 `maia3-tree-value` (GitHub `quarup/maia3-tree-value`, first called `maia3-deep-value`; local checkout `../maia3-deep-value`) was merged into this repo, which is now the only one. Nothing here reads that checkout any more. Its tree, Maia-3 wrapper and CLI are in `stable_value/`, its tests in `tests/`, its eval scripts, October games and stored runs in `evals/tree-value/`, its docs in `docs/tree-value/` and its README in `docs/tree-value.md`. The GitHub repo `quarup/maia3-tree-value` was deleted the same day. This repo was made public, and the wheel is attached to the release `v0.1.0`.
 
 ## State
 
@@ -76,7 +76,7 @@ A name reads: what is trained, then what it is trained towards.
 ## Related code on this machine
 
 - `evals/tree-value/`: the plain tree's eval scripts (run from the repo root; they write to `evals/tree-value/results/`), the 2,400 October games (`data/games.jsonl`, `finetune.OCT_SAMPLE`) and the stored runs (`games`, `main` for 79M, `games-5m`, `main-5m` for 5M, `tail_deep`, ...). `finetune.TREE_EVALS` points there. [docs/tree-value.md](docs/tree-value.md) defines the terms used here.
-- `../maia3-deep-value`: the old checkout, no longer used.
+- `../maia3-deep-value`: the old local checkout, no longer used; its GitHub repo is deleted.
 - Upstream Maia-3 (`CSSLab/maia3`) is installed as the `maia3` package in the venv; the model is `maia3/models.py`. Upstream has no training code. `../maia3` is a different project of the user's, not an upstream checkout.
 - The Hugging Face cache holds the 5M, 23M and 79M checkpoints.
 
