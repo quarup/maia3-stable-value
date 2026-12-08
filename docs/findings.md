@@ -130,7 +130,7 @@ The second hypothesis was that the policy head predicts recent games worse, for 
 | 79M | June 2024 | 56.3% (55.0 to 57.5) | 1.304 | 56.6% |
 | 79M | October 2026 | 58.0% (56.8 to 59.3) | 1.256 | 58.2% |
 
-October 2026 is, if anything, slightly better than June 2024, which is inside the training period. The differences between years are within about one interval width, so the samples are too small to show a drift of a point or less; the rerun on 20,000 games per month is in [results.md](results.md), under side results.
+October 2026 is, if anything, slightly better than June 2024, which is inside the training period. The differences between years are within about one interval width, so the samples are too small to show a drift of a point or less; the rerun on 20,000 games per month is in the last table of the appendix of [results.md](results.md).
 
 The policy is also no worse where training had no data: after a player is under 30 seconds, top-1 is 59.7% for 5M and 62.3% for 79M on the 2026 sample, higher than before it.
 

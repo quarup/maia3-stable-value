@@ -4,9 +4,9 @@ One-off scripts, kept as a record of where single numbers in the two reports com
 
 ## Behind docs/results.md
 
-These run from this repo with its environment (`python analysis/<script>`), on the cached tables and stored rows:
+These run from this repo with its environment (`python analysis/<script>`), on the cached tables and stored rows. The sections they backed were cut when the report was shortened to its tables; they are in the version of docs/results.md at commit 478bbf1:
 
-| Script | What it measures | Section of the results |
+| Script | What it measures | Section of the earlier results |
 | --- | --- | --- |
 | `history_fit.py` | A linear fit of the tree's value on the head's value now and at earlier plies, on the 60 whole games | A value that sees its own recent values; the fit applied to trees of each size |
 | `residual_by_situation.py` | The gap between a head and the small tree by check, capture and material, on 30,000 labelled positions | What the remaining gap is |

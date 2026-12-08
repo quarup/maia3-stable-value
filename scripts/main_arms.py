@@ -1,8 +1,8 @@
-"""The two tables at the top of docs/results.md: every arm of the 5M and the 79M model on the headline measures,
+"""The tables of arms in docs/results.md: every arm of the 5M and the 79M model on the headline measures,
 from the stored tables and result rows (finetune/arms.py says where each is read from). Nothing is run through a model.
 
-    python scripts/main_arms.py both     rewrites the main arms (between the "models-table" markers) and every arm
-                                         that was run (between the "models-all" markers), with cell colours
+    python scripts/main_arms.py both     rewrites every arm that was run, one table per kind of value (between the
+                                         "arms-*" markers of SECTIONS), with cell colours
 
 Sources, with <m> the model:
 
@@ -67,8 +67,15 @@ ARMS = {
     **{f"tree-{n}+history1": ("", "707", "tree labels") for n in (2, 4, 8, 15, 38, 75)},
     **{f"tree-{n}{ON_ALL}": ("", "707", "tree labels") for n in (2, 4, 8, 15, 38, 75)},
 }
-MAIN = ["released", "head-tree", "all-tree", "all-tree-w0.1", "history1-tree", "tree-2+history1", "tree-4+history1",
-        "tree-8+history1", "tree-8", "tree-370"]
+_trees = lambda suffix="": [f"tree-{n}{suffix}" for n in (2, 4, 8, 15, 38, 75)]
+# The tables of the report, by marker: every arm, one table per kind of value. Each table
+# starts from `released` (the trees with history also from `history1-tree`, their value at the nodes).
+SECTIONS = {
+    "arms-board": ["released"] + [a for a in ARMS if a.split("-")[0] in ("offset", "head", "squares", "tower2", "tower4", "all")],
+    "arms-history": ["released"] + [a for a in ARMS if a.startswith("history")],
+    "arms-tree": ["released"] + _trees() + ["tree-149", "tree-370", "tree-370-of-head-results"],
+    "arms-stable": ["released", "history1-tree"] + _trees("+history1") + _trees(ON_ALL),
+}
 
 val3 = lambda w: w[0] + 0.5 * w[1]                          # the value of a stored (win, draw, loss)
 num = lambda x, d=2: f"{x:+.{d}f}".replace("-", "−")
@@ -285,7 +292,7 @@ BETTER = {"acc": -1, "policy": +1}                         # the sign of a chang
 def render(arms: list[str], cells: dict, groups: list) -> str:
     """A coloured HTML table of `arms` (rows) by `groups` (measures, a 5M and a 79M cell each).
 
-    One colour scale per measure, shared by the two models. Cost: redder is more expensive (log scale). The three
+    One colour scale per measure, shared by the two models and by every table (it spans every arm, not only `arms`). Cost: redder is more expensive (log scale). The three
     stability measures: green at the smallest size, white halfway, red at the largest. The two accuracy changes:
     green for better and red for worse, only where the 95% interval is clear of zero.
     """
@@ -299,7 +306,7 @@ def render(arms: list[str], cells: dict, groups: list) -> str:
 
     span = {}
     for k, _ in groups:
-        v = [] if k in plain else [x for m in MODELS for a in arms if (x := size(k, m, a)) is not None]
+        v = [] if k in plain else [x for m in MODELS for a in ARMS if (x := size(k, m, a)) is not None]
         span[k] = (min(v), max(v)) if v else None
 
     def colour(k, m, a):
@@ -341,13 +348,14 @@ def render(arms: list[str], cells: dict, groups: list) -> str:
 
 
 def tables() -> dict:
-    """{marker: the table}: the main arms, and every arm, on the two models."""
+    """{marker: the table}: every arm by kind of value, on the two models."""
     cells = {m: collect(m, list(ARMS)) for m in MODELS}
-    main = render(MAIN, cells, GROUPS)                     # here the full tree carries the step measured at eps 0.01
-    for c in cells.values():                               # in the table of every arm that step belongs to `tree-75`
+    for c in cells.values():                               # the step in the released rows was measured at eps 0.01: `tree-75`
         if "tree-370" in c and "tree-75" in c and c["tree-370"]["width"]:
             c["tree-75"]["width"], c["tree-370"]["width"] = c["tree-370"]["width"].split(" ")[0], None
-    return {"models-table": main, "models-all": render(list(ARMS), cells, [("what", "Description")] + GROUPS)}
+    assert set(ARMS) == {a for arms in SECTIONS.values() for a in arms}, "an arm is in no table"
+    return {marker: render(arms, cells, [("what", "Description")] + GROUPS)
+            for marker, arms in SECTIONS.items()}
 
 
 if __name__ == "__main__":
