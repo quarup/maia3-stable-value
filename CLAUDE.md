@@ -10,7 +10,7 @@ The experiments are finished (5M: every arm; 79M: the main arms) and the repo wa
 
 The result in short, the same on both models:
 
-- No value that reads the position alone at one evaluation removes the zig-zag. Training the head on results removes the lean only; training it towards the tree stops well short of the tree; more to read, more labels and training every weight all stop at the same place.
+- No value that reads the position alone at one evaluation removes the zig-zag. Training the head on results only reduces the lean (gone from ply 60 on, unchanged before); training it towards the tree stops well short of the tree; more to read, more labels and training every weight all stop at the same place.
 - A history head of 707 weights (`history1-tree`: the base value now and one ply earlier) matches the tree's stability over the move played at one evaluation, at the price of a value that depends on the path.
 - A tree of about 8 evaluations (`tree-8`) has the full tree's stability over the move played and three quarters of its accuracy gain; with the history head at its nodes about 2 evaluations are enough.
 - The value-loss weight (1 against the paper's 0.1) makes no measurable difference.

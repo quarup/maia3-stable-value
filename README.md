@@ -1,20 +1,25 @@
 # maia3-stable-value
 
-A stable value for [Maia-3](https://github.com/CSSLab/maia3): an estimate of each board state's outcome that does not zig-zag from move to move.
+By [Quarup Barreirinhas](https://www.linkedin.com/in/quarup/) ([GitHub](https://github.com/quarup))
+
+A stable value for [Maia-3](https://github.com/CSSLab/maia3): an estimate of each board state's outcome that does not unexpectedly jump from move to move.
 
 Maia-3 ([Chessformer, ICLR 2026](https://arxiv.org/abs/2605.19091)) has two output heads: a **policy head** that predicts the move a human of a given rating plays, and a **value head** that predicts the game outcome (win, draw, loss). This repo computes the value in a more stable way.
 
 ## The problem
 
-The value head's estimate jumps from one move to the next. It tends to rate the player to move too high, and each board state's value carries its own error. So along a game the value drops when a player moves and climbs back when the opponent moves, whatever the moves are.
+Maia-3's value head's estimate unexpectedly jumps from one move to the next, for two reasons:
 
-This is a problem whenever the win/draw/loss chances are tracked through a game. For example, a player makes a neutral move and Maia-3 shows a 20-point drop in their winning chances, misleading them into thinking they made a bad move.
+* **A lean towards the player to move.** The value head tends to rate the player to move too high, so along a game the value drops when a player moves and climbs back when the opponent moves, whatever the moves are.
+* **Estimates that are inconsistent through a game.** Human play is unpredictable, so probably no model can call the result of a single game with high accuracy. But an uncertain estimate can still be consistent: a board state's value should match the average value after the moves likely to follow.
+
+The problem shows up when the win/draw/loss chances are tracked through a game. For example, a player makes a neutral move and Maia-3 shows a 20-point drop in their winning chances, misleading them into thinking they made a bad move.
 
 ## Example
 
 Here is a stretch of a real game: [lichess.org/klZArXVF#63](https://lichess.org/klZArXVF#63). The game is level throughout the stretch: Stockfish 18 at depth 24 rates every one of the eleven board states between −0.36 and +0.44 pawns (the grey diamonds, on the right axis).
 
-![One stretch of a game, move by move: Maia-3's value zig-zags, Stable Value does not](docs/example.png)
+![One stretch of a game, move by move: Maia-3's value jumps at every move, Stable Value does not](docs/example.png)
 
 Maia-3's prediction (79M, at the players' ratings) in blue is White's chance as a percentage (win + half of draws). It says White is ahead whenever White is to move and behind whenever Black is, by up to 24 points from one move to the next, in a stretch that stays level.
 
@@ -129,15 +134,15 @@ Here is a snippet of the results for the **5M model**.
 | -- | -- | -- |
 | Maia-3 5M (baseline) | 15.3 | |
 | **One inference, reading the board state alone** | | |
-| Piece-count offset (3 numbers added to the value, fitted to game results) | 13.4 | Removes part of the lean towards the side to move; the zig-zag stays. |
-| Value head retrained towards game results | 13.4 | Removes the lean; the zig-zag stays. |
+| Piece-count offset (3 numbers added to the value, fitted to game results) | 13.4 | Reduces the average lean towards the player to move (+1.4 to +0.3 points against game results); the jumps stay. |
+| Value head retrained towards game results | 13.4 | Reduces the average lean (+1.4 to +0.6 points), nearly all of it after move 30; the jumps stay. |
 | Value head retrained towards tree values | 11.2 | Better, but stops far short of the tree. |
 | Same, with 3× the training positions (300k) | 11.0 | More labels do not help. |
 | Added value path reading all 64 squares | 10.9 to 12.2 | More to read does not help. |
 | Copy of the last 2 or 4 transformer blocks, for the value only | 11.0 to 11.7 | More capacity does not help, at 1.25× to 1.5× the model size. |
 | Every weight fine-tuned towards tree values ("distilled model") | 11.6 | Same as retraining the head alone; policy top-1 drops 0.09 points. |
 | Same, with the value loss weighted 0.1 as in the Maia-3 paper | 12.0 | The loss weight makes no difference. |
-| Every weight fine-tuned towards game results | 14.1 | Removes the lean only. |
+| Every weight fine-tuned towards game results | 14.1 | Same as retraining the head alone. |
 | **One inference, also reading earlier values** | | |
 | Smoothed predictions (Maia-3's value now and one move earlier, 707 weights) | 7.9 | The best at one inference; the value depends on the move that led to the position. |
 | Same, trained towards game results instead of tree values | 9.0 | Tree values are the better target. |
@@ -149,7 +154,7 @@ Here is a snippet of the results for the **5M model**.
 | Stable Value @ 4 inferences | 4.3 | Smoothing at the nodes is worth about a doubling of the tree up to 8 inferences. |
 | Tree Value @ 75 inferences | 1.9 | |
 | Stable Value @ 75 inferences | 1.7 | From about 15 inferences on, the two trees are about the same. |
-| Tree with the head retrained towards results at every node | 1.9 | Same as the plain tree: fixing the lean at the nodes does not matter once the tree averages. |
+| Tree with the head retrained towards results at every node | 1.9 | Same as the plain tree: retraining the head at the nodes does not matter once the tree averages. |
 | Stable Value on the distilled model @ 4 / 75 inferences | 4.0 / 1.7 | Same as Stable Value on the released model. |
 
 ## Usage guidance

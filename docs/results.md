@@ -179,7 +179,7 @@ Files: `scripts/main_arms.py` (the two tables), `scripts/run_5m.sh` and `scripts
 
 Stated for the 5M model, on which every arm was run; the 79M model repeats each point, as the tables above show.
 
-- **The zig-zag is not fixed by any value that reads the position alone at one model evaluation.** Training the value head on game results removes the lean but leaves most of the zig-zag. Training it towards the tree is steadier, but stops about a third of the way to the tree. Reading all 64 squares, retraining the last blocks for the value, three times the labels and training every weight all stop at the same place.
+- **The zig-zag is not fixed by any value that reads the position alone at one model evaluation.** Training the value head on game results reduces the lean (mover bias against results +1.4 to +0.6 points overall; gone from ply 60 on, unchanged before) but leaves most of the zig-zag. Training it towards the tree is steadier, but stops about a third of the way to the tree. Reading all 64 squares, retraining the last blocks for the value, three times the labels and training every weight all stop at the same place.
 - **A history head fixes it at one evaluation.** `history1-tree` (707 weights reading the released value now and one ply earlier, model untouched) makes the change over the move played as steady as the full tree's. The price is a value that depends on how the position was reached.
 - **A very small tree fixes it without that price.** About 8 evaluations (`tree-8`) give the full tree's stability over the move played and three quarters of its accuracy gain. With the history head at its nodes, about 2 evaluations are enough for the stability.
 - **Accuracy is bought only with evaluations, and little of it.** The trained heads move the value's typical error by about a twentieth of a point, the full tree by about half a point.
@@ -246,7 +246,7 @@ The one-move step is on 299 board states, the two change-per-move columns on 60 
 
 ## Training the head on game results (`head-results`)
 
-- **The lean is gone.** Mover bias against game results from ply 60 on falls from +4.1 to +0.4 points (nobody short of time) and to −0.4 (late). The risk in findings section 4, that a fine-tune reproduces the lean, did not happen.
+- **The lean is gone from ply 60 on, and unchanged before.** Mover bias against game results from ply 60 on falls from +4.1 to +0.4 points (nobody short of time) and to −0.4 (late). Before ply 60 it stays where it was (+0.9 to +0.8), so over all board states it goes from +1.4 to +0.6, and the median one-move step from −2.4 to −1.4. The risk in findings section 4, that a fine-tune reproduces the lean, did not happen.
 - **Most of the zig-zag stays.** The correlation of successive changes goes from −0.65 to −0.45. From ply 60 on the one-move step is re-centred (median −8.5 to −1.0) but hardly narrower (17.7 to 15.2 points wide, on 1,844 board states). Before ply 60 nothing changes.
 - **It is no better than three numbers.** The piece-count offset (`offset`) lands in the same place on every stability measure.
 - **Accuracy is about the same**, slightly better overall. The gain is in late positions (cross-entropy −0.043 after a player was under 30 seconds). Before ply 60 it is very slightly worse (MSE ×1000 +0.17).
@@ -466,7 +466,7 @@ Stability is on 60 whole games, the one-move step on 299 board states, accuracy 
 - **The one-move step from ply 60 on rests on 48 board states** in the appendix.
 - **The deep-value labels come from the released model's tree**, so a head trained on them inherits whatever that tree gets wrong; the tree's own errors against game results were not studied here.
 - **The squares and tower arms were tuned little**: one learning rate each for the towers, early stopping on one held-out tenth. The agreement of six arms on one floor is the evidence, not any one of them.
-- **Why the lean exists is still unknown.** Training removes it, which does not explain it.
+- **Why the lean exists is still unknown.** Training reduces it, which does not explain it.
 
 ## Appendix: the 5M arms by game stage
 
