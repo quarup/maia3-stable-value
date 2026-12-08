@@ -8,10 +8,10 @@ Maia-3 ([Chessformer, ICLR 2026](https://arxiv.org/abs/2605.19091)) has two outp
 
 ## The problem
 
-Maia-3's value head's estimate unexpectedly jumps from one move to the next, for two reasons:
+The estimate of Maia-3's value head unexpectedly jumps from one move to the next, for two reasons:
 
 * **A lean towards the player to move.** The value head tends to rate the player to move too high, so along a game the value drops when a player moves and climbs back when the opponent moves, whatever the moves are.
-* **Estimates that are inconsistent through a game.** Human play is unpredictable, so probably no model can call the result of a single game with high accuracy. But an uncertain estimate can still be consistent: a board state's value should match the average value after the moves likely to follow.
+* **Human play is largely unpredictable.** Probably no model can call the result of a single game with high accuracy, so each board state's estimate carries its own error. But an uncertain estimate can still be consistent: a board state's value should match the average value after the moves likely to follow.
 
 The problem shows up when the win/draw/loss chances are tracked through a game. For example, a player makes a neutral move and Maia-3 shows a 20-point drop in their winning chances, misleading them into thinking they made a bad move.
 
